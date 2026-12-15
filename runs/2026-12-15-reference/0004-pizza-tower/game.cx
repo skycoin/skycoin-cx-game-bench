@@ -1,0 +1,245 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+// Pizza tower: a box slides above the stack, space drops it, the overhang
+// falls off. Enter starts again after the tower falls.
+
+var boxLeft [200]f32
+var boxWidth [200]f32
+var boxCount i32
+var boxHeight f32 = 28.0
+var slideX f32
+var slideWidth f32
+var slideSpeed f32
+var slideDirection f32
+var pieceX f32
+var pieceY f32
+var pieceWidth f32
+var pieceSpeed f32
+var pieceFalling bool
+var cameraY f32
+var flashTime f32
+var lost bool
+var dropAsked bool
+var restartAsked bool
+var best i32
+var clock f32
+
+func fmin(a f32, b f32) (r f32) {
+	r = a
+	if b < a {
+		r = b
+	}
+}
+
+func fmax(a f32, b f32) (r f32) {
+	r = a
+	if b > a {
+		r = b
+	}
+}
+
+func towerStart() {
+	global boxLeft, boxWidth, boxCount, slideX, slideWidth, slideSpeed, slideDirection, cameraY, lost, pieceFalling, flashTime
+	boxCount = 1
+	boxLeft[0] = 300.0
+	boxWidth[0] = 200.0
+	slideX = 0.0
+	slideWidth = 200.0
+	slideSpeed = 220.0
+	slideDirection = 1.0
+	cameraY = 0.0
+	lost = false
+	pieceFalling = false
+	flashTime = 0.0
+	string.PrintLine("Pizza tower: press space to drop the box. Stack them high!")
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global dropAsked, restartAsked
+	if action == 1 && key == 32 {
+		dropAsked = true
+	}
+	if action == 1 && key == 257 {
+		restartAsked = true
+	}
+}
+
+func boxDrop() {
+	global boxLeft, boxWidth, boxCount, boxHeight, slideX, slideWidth, slideSpeed, pieceX, pieceY, pieceWidth, pieceSpeed, pieceFalling, flashTime, lost, best
+	var topLeft f32 = boxLeft[boxCount-1]
+	var topRight f32 = topLeft + boxWidth[boxCount-1]
+	var left f32 = fmax(slideX, topLeft)
+	var right f32 = fmin(slideX+slideWidth, topRight)
+	var y f32 = 40.0 + i32.f32(boxCount)*boxHeight
+	if right <= left {
+		pieceX = slideX
+		pieceWidth = slideWidth
+		pieceY = y
+		pieceSpeed = 0.0
+		pieceFalling = true
+		lost = true
+		string.PrintLine(string.Concatenation("The box missed! Tower height: ", i32.str(boxCount-1)))
+		string.PrintLine("Press enter to bake a new tower.")
+	} else {
+		if f32.abs(slideX-topLeft) < 5.0 {
+			left = topLeft
+			right = topLeft + fmin(slideWidth, boxWidth[boxCount-1])
+			flashTime = 0.5
+			string.PrintLine("Perfect drop!")
+		} else {
+			pieceFalling = true
+			pieceY = y
+			pieceSpeed = 0.0
+			if slideX < left {
+				pieceX = slideX
+				pieceWidth = left - slideX
+			} else {
+				pieceX = right
+				pieceWidth = slideX + slideWidth - right
+			}
+		}
+		boxLeft[boxCount] = left
+		boxWidth[boxCount] = right - left
+		boxCount = boxCount + 1
+		if boxCount-1 > best {
+			best = boxCount - 1
+		}
+		string.PrintLine(string.Concatenation(string.Concatenation("Height: ", i32.str(boxCount-1)), string.Concatenation("   Best: ", i32.str(best))))
+		slideWidth = right - left
+		slideSpeed = slideSpeed + 12.0
+		if boxCount >= 199 {
+			lost = true
+			string.PrintLine("The tower reached the clouds. You win!")
+		}
+	}
+}
+
+func rectangle(left f32, bottom f32, width f32, height f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(left, bottom)
+	gl.Vertex2f(left+width, bottom)
+	gl.Vertex2f(left+width, bottom+height)
+	gl.Vertex2f(left, bottom+height)
+	gl.End()
+}
+
+func pizzaBoxDraw(left f32, bottom f32, width f32, height f32, glow f32) {
+	gl.Color3f(0.78+glow*0.2, 0.58+glow*0.4, 0.34+glow*0.5)
+	rectangle(left, bottom, width, height-2.0)
+	gl.Color3f(0.62, 0.44, 0.24)
+	rectangle(left, bottom+height-8.0, width, 6.0)
+	if width > 30.0 {
+		var centerX f32 = left + width*0.5
+		var centerY f32 = bottom + height*0.4
+		gl.Color3f(0.85, 0.15, 0.1)
+		gl.Begin(gl.TRIANGLE_FAN)
+		gl.Vertex2f(centerX, centerY)
+		for i := 0; i <= 16; i++ {
+			var angle f32 = i32.f32(i) * 6.2831853 / 16.0
+			gl.Vertex2f(centerX+f32.cos(angle)*9.0, centerY+f32.sin(angle)*7.0)
+		}
+		gl.End()
+	}
+}
+
+func sceneDraw() {
+	global boxLeft, boxWidth, boxCount, boxHeight, slideX, slideWidth, cameraY, pieceX, pieceY, pieceWidth, pieceFalling, flashTime, lost, clock
+	var sky f32 = fmin(cameraY/3000.0, 1.0)
+	gl.ClearColor(0.98-sky*0.8, 0.75-sky*0.6, 0.55-sky*0.3, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+	gl.PushMatrix()
+	gl.Translatef(0.0, 0.0-cameraY, 0.0)
+	gl.Color3f(0.3, 0.22, 0.18)
+	rectangle(0.0, 0.0, 800.0, 40.0)
+	gl.Color3f(0.85, 0.2, 0.15)
+	for i := 0; i < 10; i++ {
+		rectangle(i32.f32(i)*80.0, 30.0, 40.0, 10.0)
+	}
+	for i := 0; i < boxCount; i++ {
+		var glow f32 = 0.0
+		if i == boxCount-1 && flashTime > 0.0 {
+			glow = flashTime * 2.0
+		}
+		pizzaBoxDraw(boxLeft[i], 40.0+i32.f32(i)*boxHeight, boxWidth[i], boxHeight, glow)
+	}
+	if pieceFalling {
+		pizzaBoxDraw(pieceX, pieceY, pieceWidth, boxHeight, 0.0)
+	}
+	if lost == false {
+		var bob f32 = f32.sin(clock*4.0) * 2.0
+		pizzaBoxDraw(slideX, 40.0+i32.f32(boxCount)*boxHeight+30.0+bob, slideWidth, boxHeight, 0.0)
+	}
+	gl.PopMatrix()
+	if flashTime > 0.0 {
+		gl.Color4f(1.0, 1.0, 0.8, flashTime*0.5)
+		rectangle(0.0, 0.0, 800.0, 600.0)
+	}
+}
+
+func main() {
+	global slideX, slideWidth, slideSpeed, slideDirection, pieceY, pieceSpeed, pieceFalling, cameraY, boxCount, boxHeight, flashTime, lost, dropAsked, restartAsked, clock
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Pizza Tower")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	towerStart()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = fmin(now-lastTime, 0.05)
+		lastTime = now
+		clock = clock + delta
+		if dropAsked {
+			dropAsked = false
+			if lost == false {
+				boxDrop()
+			}
+		}
+		if restartAsked {
+			restartAsked = false
+			if lost {
+				towerStart()
+			}
+		}
+		if lost == false {
+			slideX = slideX + slideDirection*slideSpeed*delta
+			if slideX+slideWidth > 800.0 {
+				slideX = 800.0 - slideWidth
+				slideDirection = -1.0
+			}
+			if slideX < 0.0 {
+				slideX = 0.0
+				slideDirection = 1.0
+			}
+		}
+		if pieceFalling {
+			pieceSpeed = pieceSpeed + 900.0*delta
+			pieceY = pieceY - pieceSpeed*delta
+			if pieceY < cameraY-100.0 {
+				pieceFalling = false
+			}
+		}
+		var cameraTarget f32 = fmax(0.0, 40.0+i32.f32(boxCount)*boxHeight-380.0)
+		cameraY = cameraY + (cameraTarget-cameraY)*fmin(1.0, delta*4.0)
+		if flashTime > 0.0 {
+			flashTime = flashTime - delta
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		sceneDraw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

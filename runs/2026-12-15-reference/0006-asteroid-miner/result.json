@@ -1,0 +1,27 @@
+{
+  "prompt": "0006-asteroid-miner",
+  "model": "reference",
+  "agent": "none",
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Asteroid miner: left and right turn, up thrusts, space fires. Collect the shiny ore.\nWave 1",
+    "colors": 96
+  },
+  "wall_seconds": 0,
+  "rounds": 0,
+  "tool_calls": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0,
+  "agent_exit": 0,
+  "files": {
+    "game": "game.cx",
+    "screenshot": "screenshot.png"
+  }
+}

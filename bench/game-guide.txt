@@ -1,0 +1,82 @@
+You are writing a small game in CX. It runs in a web browser: cx.wasm draws on an 800 by 600 canvas with WebGL2 through the CX libraries sys/gl and sys/glfw.
+
+CX LANGUAGE. CX looks like Go but is its own language with its own library.
+- A program is "package main" with a "func main()". Statements outside a function are an error.
+- Imports name system packages, one per line: import "sys/gl", import "sys/glfw", import "sys/string". There is no fmt, strings, strconv or math package.
+- Types: i32, i64 (literal 5L), f32 (literal 2.5), f64 (literal 2.5D), bool, str, arrays [8]i32 and slices []f32. A struct is type Ball struct { x f32 y f32 } with one field per line, and a literal is Ball{x: 1.0, y: 2.0}.
+- Variables: var total i32 = 0, or total := 0. A global is declared outside functions with var. A function that reads or writes globals starts with the line global NAME1, NAME2, listing exactly the globals it uses: naming one it does not use is a compile error.
+- Functions name their outputs and assign them, with no return value: func square(n i32) (result i32) { result = n * n }. Several outputs: s, p := pair(3, 4).
+- Control flow: if, else if, else; for i := 0; i < 10; i++ { }; for condition { }; break; continue. There is no bare for { }, no switch and no return statement.
+- Operators: + - * / %, == != < <= > >=, && || !, i++, i--. Both sides of an operator have the same type: convert with i32.f32(n), f32.i32(x), f32.f64(x), f64.f32(x), i32.str(n).
+- Math on f32: f32.sin(x), f32.cos(x), f32.sqrt(x), f32.abs(x). Random numbers: i32.rand(low, high) gives an i32 from low up to high - 1.
+- Slices: var values []f32, values = append(values, 9.0), len(values), values[i]. Arrays of a fixed size, var grid [400]i32, are simpler and safer for game state.
+- Strings have no + and no ==: string.Concatenation(a, b), string.EqualityByByteValue(a, b).
+- Output: string.PrintLine(s) prints a line under the canvas. Use it for the title, the controls and the score, since there is no text drawing on the canvas.
+
+GRAPHICS. Every game has this shape:
+
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var playerX f32 = 0.0
+var rightHeld bool
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global rightHeld
+	if key == 262 {
+		rightHeld = action != 0
+	}
+}
+
+func main() {
+	global playerX, rightHeld
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "My Game")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	string.PrintLine("My Game: the right arrow moves.")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if rightHeld {
+			playerX = playerX + 200.0*delta
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.0, 0.0, 0.1, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		gl.Color3f(1.0, 0.8, 0.2)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(380.0+playerX, 280.0)
+		gl.Vertex2f(420.0+playerX, 280.0)
+		gl.Vertex2f(420.0+playerX, 320.0)
+		gl.Vertex2f(380.0+playerX, 320.0)
+		gl.End()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}
+
+- The loop must call glfw.PollEvents() and glfw.SwapBuffers(window) every frame. The page runs between frames, so a loop that does not swap freezes it.
+- Drawing is the old immediate mode: gl.Begin(gl.QUADS), gl.TRIANGLES, gl.TRIANGLE_FAN, gl.LINES, gl.LINE_STRIP or gl.POLYGON, then gl.Color3f(r, g, b) or gl.Color4f(r, g, b, a) and gl.Vertex2f(x, y) or gl.Vertex3f(x, y, z), then gl.End(). Colors are from 0.0 to 1.0.
+- Transforms: gl.PushMatrix(), gl.Translatef(x, y, z), gl.Rotatef(degrees, 0.0, 0.0, 1.0), gl.Scalef(x, y, z), gl.PopMatrix(). gl.Ortho and gl.Frustum take f64 arguments, written like 600.0D.
+- For a 3D view use gl.Frustum for the projection and gl.Enable(gl.DEPTH_TEST) with gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT).
+- Time: glfw.GetTime() gives the seconds since start as f64. Move things by speed * delta so the game runs at the same speed at any frame rate.
+- Keys: glfw.SetKeyCallback(window, NAME) where NAME is func NAME(window i32, key i32, scancode i32, action i32, mods i32). action is 1 when pressed, 0 when released, 2 when repeated. Key codes: space 32, enter 257, escape 256, right 262, left 263, down 264, up 265, the letters A to Z are 65 to 90. To know if a key is held, keep a bool global set on press and cleared on release.
+- Mouse: glfw.SetMouseButtonCallback(window, NAME) with func NAME(window i32, button i32, action i32, mods i32), button 0 is the left button. glfw.SetCursorPosCallback(window, NAME) with func NAME(window i32, x f64, y f64) gives the cursor in canvas pixels from the top left, so y grows downward.
+- There are no images, sounds, fonts or files. Draw everything from shapes and print text with string.PrintLine.
+
+Keep the game in one file. Make it playable, with a goal, a score and a way to lose or win, and make it look good.

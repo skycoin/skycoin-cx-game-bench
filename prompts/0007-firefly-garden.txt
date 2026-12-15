@@ -1,0 +1,1 @@
+Make a cozy night garden game. Fireflies blink on and off over the flowers and you move a glass jar around with the mouse. Click to catch a firefly while it is lit. Each firefly you catch makes the jar glow brighter. Catch twenty before the moon goes down.

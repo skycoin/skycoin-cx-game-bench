@@ -1,0 +1,1 @@
+Make a pizza stacking game. A pizza box slides back and forth above the tower, and you press space to drop it. The part that hangs over the edge falls off, so the boxes get smaller if your timing is bad. Stack as high as you can, and make the camera move up as the tower grows. Perfect drops should flash.

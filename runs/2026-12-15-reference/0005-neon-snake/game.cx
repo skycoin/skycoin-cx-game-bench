@@ -1,0 +1,207 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+// Neon snake on a 24 by 24 grid. Arrow keys steer, enter starts a new run.
+
+var gridSize i32 = 24
+var snakeX [576]i32
+var snakeY [576]i32
+var glow [576]f32
+var snakeLength i32
+var directionX i32
+var directionY i32
+var nextDirectionX i32
+var nextDirectionY i32
+var orbX i32
+var orbY i32
+var alive bool
+var stepSeconds f32
+var stepTimer f32
+var score i32
+var clock f32
+
+func orbPlace() {
+	global orbX, orbY, snakeX, snakeY, snakeLength, gridSize
+	var placed bool = false
+	for placed == false {
+		orbX = i32.rand(1, gridSize-1)
+		orbY = i32.rand(1, gridSize-1)
+		placed = true
+		for i := 0; i < snakeLength; i++ {
+			if snakeX[i] == orbX && snakeY[i] == orbY {
+				placed = false
+			}
+		}
+	}
+}
+
+func runStart() {
+	global snakeX, snakeY, snakeLength, directionX, directionY, nextDirectionX, nextDirectionY, alive, stepSeconds, stepTimer, score, glow
+	snakeLength = 4
+	for i := 0; i < snakeLength; i++ {
+		snakeX[i] = 8 - i
+		snakeY[i] = 12
+	}
+	for i := 0; i < 576; i++ {
+		glow[i] = 0.0
+	}
+	directionX = 1
+	directionY = 0
+	nextDirectionX = 1
+	nextDirectionY = 0
+	alive = true
+	stepSeconds = 0.16
+	stepTimer = 0.0
+	score = 0
+	orbPlace()
+	string.PrintLine("Neon snake: arrow keys steer, eat the orbs. Enter starts a new run.")
+}
+
+func keyPressed(window i32, key i32, scancode i32, action i32, mods i32) {
+	global nextDirectionX, nextDirectionY, directionX, directionY, alive
+	if action == 1 {
+		if key == 262 && directionX != -1 {
+			nextDirectionX = 1
+			nextDirectionY = 0
+		}
+		if key == 263 && directionX != 1 {
+			nextDirectionX = -1
+			nextDirectionY = 0
+		}
+		if key == 265 && directionY != -1 {
+			nextDirectionX = 0
+			nextDirectionY = 1
+		}
+		if key == 264 && directionY != 1 {
+			nextDirectionX = 0
+			nextDirectionY = -1
+		}
+		if key == 257 && alive == false {
+			runStart()
+		}
+	}
+}
+
+func snakeStep() {
+	global snakeX, snakeY, snakeLength, directionX, directionY, nextDirectionX, nextDirectionY, orbX, orbY, alive, stepSeconds, score, gridSize, glow
+	directionX = nextDirectionX
+	directionY = nextDirectionY
+	var headX i32 = snakeX[0] + directionX
+	var headY i32 = snakeY[0] + directionY
+	if headX < 0 || headY < 0 || headX >= gridSize || headY >= gridSize {
+		alive = false
+	}
+	for i := 0; i < snakeLength-1; i++ {
+		if snakeX[i] == headX && snakeY[i] == headY {
+			alive = false
+		}
+	}
+	if alive == false {
+		string.PrintLine(string.Concatenation("Crashed. Score: ", i32.str(score)))
+	} else {
+		var tailX i32 = snakeX[snakeLength-1]
+		var tailY i32 = snakeY[snakeLength-1]
+		glow[tailY*gridSize+tailX] = 1.0
+		for i := snakeLength - 1; i > 0; i-- {
+			snakeX[i] = snakeX[i-1]
+			snakeY[i] = snakeY[i-1]
+		}
+		snakeX[0] = headX
+		snakeY[0] = headY
+		if headX == orbX && headY == orbY {
+			snakeX[snakeLength] = tailX
+			snakeY[snakeLength] = tailY
+			snakeLength = snakeLength + 1
+			score = score + 1
+			stepSeconds = stepSeconds * 0.95
+			string.PrintLine(string.Concatenation("Score: ", i32.str(score)))
+			orbPlace()
+		}
+	}
+}
+
+func cellDraw(x i32, y i32, inset f32, red f32, green f32, blue f32, alpha f32) {
+	global gridSize
+	var size f32 = 2.0 / i32.f32(gridSize)
+	var left f32 = -1.0 + i32.f32(x)*size + inset
+	var bottom f32 = -1.0 + i32.f32(y)*size + inset
+	var right f32 = left + size - inset*2.0
+	var top f32 = bottom + size - inset*2.0
+	gl.Color4f(red, green, blue, alpha)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(left, bottom)
+	gl.Vertex2f(right, bottom)
+	gl.Vertex2f(right, top)
+	gl.Vertex2f(left, top)
+	gl.End()
+}
+
+func frameDraw() {
+	global gridSize, glow, snakeX, snakeY, snakeLength, orbX, orbY, alive, clock
+	gl.ClearColor(0.02, 0.0, 0.06, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+	for x := 0; x < gridSize; x++ {
+		for y := 0; y < gridSize; y++ {
+			cellDraw(x, y, 0.004, 0.05, 0.03, 0.12, 1.0)
+			var level f32 = glow[y*gridSize+x]
+			if level > 0.01 {
+				cellDraw(x, y, 0.01, 0.0, level, level*0.8, level*0.6)
+			}
+		}
+	}
+	var pulse f32 = 0.6 + 0.4*f32.sin(clock*6.0)
+	cellDraw(orbX, orbY, 0.02-0.012*pulse, 1.0, 0.2, 0.9*pulse, 1.0)
+	for i := 0; i < snakeLength; i++ {
+		var fade f32 = 1.0 - i32.f32(i)/i32.f32(snakeLength+4)
+		if alive {
+			cellDraw(snakeX[i], snakeY[i], 0.006, 0.1, fade, 0.9, 1.0)
+		} else {
+			cellDraw(snakeX[i], snakeY[i], 0.006, fade, 0.1, 0.2, 1.0)
+		}
+	}
+}
+
+func main() {
+	global glow, stepTimer, stepSeconds, alive, clock
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Neon Snake")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyPressed)
+	runStart()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		clock = clock + delta
+		for i := 0; i < 576; i++ {
+			glow[i] = glow[i] * 0.94
+		}
+		if alive {
+			stepTimer = stepTimer + delta
+			if stepTimer >= stepSeconds {
+				stepTimer = 0.0
+				snakeStep()
+			}
+		}
+		var width i32
+		var height i32
+		width, height = glfw.GetFramebufferSize(window)
+		gl.Viewport((width-height)/2, 0, height, height)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(-1.0D, 1.0D, -1.0D, 1.0D, 1.0D, -1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		frameDraw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

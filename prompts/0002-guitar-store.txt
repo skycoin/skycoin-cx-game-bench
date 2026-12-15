@@ -1,0 +1,1 @@
+Make a game set in a guitar store. You work the counter and customers walk in asking for a guitar of a certain color. Run along the wall of hanging guitars with the arrow keys and press space to grab the right one, then bring it back to the counter before the customer gets bored and leaves. Every sale earns money and the store gets busier as the day goes on.

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CX Game Bench</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <p class="kicker">skycoin / cx</p>
+    <h1>CX Game Bench</h1>
+    <p class="lede">Language models write small games in <a href="https://github.com/skycoin/skycoin-cx">CX</a> from a short prompt, through a coding agent written in CX. Each game is compiled, played in a headless browser and kept here, so you can play it too.</p>
+    <p class="meta"><a href="https://github.com/skycoin/skycoin-cx-game-bench">Source, prompts and how to run the bench</a></p>
+  </div>
+</header>
+
+<section id="player" class="player" hidden>
+  <div class="bezel">
+    <canvas id="screen" width="800" height="600" tabindex="0"></canvas>
+  </div>
+  <aside class="console">
+    <p class="console-model" id="player-model"></p>
+    <h2 id="player-title"></h2>
+    <p class="console-prompt" id="player-prompt"></p>
+    <p class="console-status" id="player-status">Loading...</p>
+    <div class="console-buttons">
+      <button id="player-stop" disabled>Stop</button>
+      <button id="player-restart" disabled>Restart</button>
+      <a id="player-code" target="_blank">game.cx</a>
+      <a id="player-result" target="_blank">result.json</a>
+      <a id="player-trace" target="_blank">agent trace</a>
+    </div>
+    <pre class="console-output" id="player-output"></pre>
+    <p class="console-hint">Click the screen to give it the keys.</p>
+  </aside>
+</section>
+
+<main id="gallery" class="gallery">
+  <p class="loading" id="gallery-status">Loading the games...</p>
+</main>
+
+<footer class="footer">
+  <p>Games are cartridges in a day package, mounted in the page with <a href="https://github.com/0magnet/bottle">bottle</a>. The interpreter is cx.wasm, built from skycoin-cx with WebGL2, and is cached by your browser after the first game.</p>
+</footer>
+
+<script src="jsfs.js"></script>
+<script src="wasm_exec.js"></script>
+<script src="fsbridge.js"></script>
+<script src="proc.js"></script>
+<script src="loader.js"></script>
+<script src="launcher.js"></script>
+</body>
+</html>
