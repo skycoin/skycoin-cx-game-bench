@@ -1,0 +1,350 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+// Submarine rescue: steer with the arrows, touch divers to pick them up,
+// bring them to the boat at the surface before the oxygen runs out, and
+// keep away from the jellyfish.
+
+var subX f32
+var subY f32
+var speedX f32
+var speedY f32
+var oxygen f32
+var carried i32
+var rescued i32
+var lives i32
+var hurtTime f32
+var gameOver bool
+var keyLeft bool
+var keyRight bool
+var keyUp bool
+var keyDown bool
+var restartAsked bool
+var diverX [6]f32
+var diverY [6]f32
+var diverWaiting [6]bool
+var jellyX [5]f32
+var jellyY [5]f32
+var jellyPhase [5]f32
+var rockX [14]f32
+var rockHeight [14]f32
+var clock f32
+var surfaceY f32 = 500.0
+
+func fmin(a f32, b f32) (r f32) {
+	r = a
+	if b < a {
+		r = b
+	}
+}
+
+func fmax(a f32, b f32) (r f32) {
+	r = a
+	if b > a {
+		r = b
+	}
+}
+
+func diversPlace() {
+	global diverX, diverY, diverWaiting
+	for i := 0; i < 6; i++ {
+		diverX[i] = i32.f32(60 + i*120 + i32.rand(0, 60))
+		diverY[i] = i32.f32(70 + i32.rand(0, 220))
+		diverWaiting[i] = true
+	}
+}
+
+func gameStart() {
+	global subX, subY, speedX, speedY, oxygen, carried, rescued, lives, gameOver, jellyX, jellyY, jellyPhase, rockX, rockHeight
+	subX = 400.0
+	subY = 470.0
+	speedX = 0.0
+	speedY = 0.0
+	oxygen = 1.0
+	carried = 0
+	rescued = 0
+	lives = 3
+	gameOver = false
+	diversPlace()
+	for i := 0; i < 5; i++ {
+		jellyX[i] = i32.f32(100 + i*150)
+		jellyY[i] = i32.f32(120 + i32.rand(0, 250))
+		jellyPhase[i] = i32.f32(i) * 1.3
+	}
+	for i := 0; i < 14; i++ {
+		rockX[i] = i32.f32(i * 60)
+		rockHeight[i] = i32.f32(20 + i32.rand(0, 50))
+	}
+	string.PrintLine("Submarine rescue: arrows steer. Touch a diver to pick them up, bring them to the boat.")
+	string.PrintLine("Oxygen refills at the surface. Avoid the jellyfish. Enter restarts.")
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global keyLeft, keyRight, keyUp, keyDown, restartAsked
+	var down bool = action != 0
+	if key == 263 {
+		keyLeft = down
+	}
+	if key == 262 {
+		keyRight = down
+	}
+	if key == 265 {
+		keyUp = down
+	}
+	if key == 264 {
+		keyDown = down
+	}
+	if key == 257 && action == 1 {
+		restartAsked = true
+	}
+}
+
+func lifeLose(reason str) {
+	global lives, subX, subY, speedX, speedY, oxygen, hurtTime, gameOver, carried, rescued
+	lives = lives - 1
+	hurtTime = 1.5
+	carried = 0
+	string.PrintLine(string.Concatenation(reason, string.Concatenation(" Lives left: ", i32.str(lives))))
+	if lives <= 0 {
+		gameOver = true
+		string.PrintLine(string.Concatenation("Game over. Divers rescued: ", i32.str(rescued)))
+	}
+	subX = 400.0
+	subY = 470.0
+	speedX = 0.0
+	speedY = 0.0
+	oxygen = 1.0
+}
+
+func worldStep(delta f32) {
+	global subX, subY, speedX, speedY, oxygen, carried, rescued, hurtTime, gameOver, keyLeft, keyRight, keyUp, keyDown, diverX, diverY, diverWaiting, jellyX, jellyY, jellyPhase, surfaceY, clock
+	var push f32 = 420.0
+	if keyLeft {
+		speedX = speedX - push*delta
+	}
+	if keyRight {
+		speedX = speedX + push*delta
+	}
+	if keyUp {
+		speedY = speedY + push*delta
+	}
+	if keyDown {
+		speedY = speedY - push*delta
+	}
+	speedX = speedX * (1.0 - 1.8*delta)
+	speedY = speedY * (1.0 - 1.8*delta)
+	subX = fmin(fmax(subX+speedX*delta, 30.0), 770.0)
+	subY = fmin(fmax(subY+speedY*delta, 50.0), surfaceY-15.0)
+	if subY > surfaceY-40.0 {
+		oxygen = fmin(1.0, oxygen+delta*0.6)
+		if carried > 0 && subX > 320.0 && subX < 480.0 {
+			rescued = rescued + carried
+			string.PrintLine(string.Concatenation(string.Concatenation("Delivered ", i32.str(carried)), string.Concatenation(" diver(s). Rescued: ", i32.str(rescued))))
+			carried = 0
+			var anyWaiting bool = false
+			for i := 0; i < 6; i++ {
+				if diverWaiting[i] {
+					anyWaiting = true
+				}
+			}
+			if anyWaiting == false {
+				string.PrintLine("Every diver is safe! New divers are in trouble below.")
+				diversPlace()
+			}
+		}
+	} else {
+		oxygen = oxygen - delta*0.045
+	}
+	if oxygen <= 0.0 {
+		lifeLose("Out of oxygen!")
+	}
+	for i := 0; i < 6; i++ {
+		if diverWaiting[i] && carried < 3 {
+			var dx f32 = subX - diverX[i]
+			var dy f32 = subY - diverY[i]
+			if dx*dx+dy*dy < 900.0 {
+				diverWaiting[i] = false
+				carried = carried + 1
+				string.PrintLine(string.Concatenation("Picked up a diver. On board: ", i32.str(carried)))
+			}
+		}
+	}
+	for i := 0; i < 5; i++ {
+		jellyPhase[i] = jellyPhase[i] + delta
+		jellyY[i] = jellyY[i] + f32.sin(jellyPhase[i]*1.5)*40.0*delta
+		jellyX[i] = jellyX[i] + f32.cos(jellyPhase[i]*0.7)*30.0*delta
+		if hurtTime <= 0.0 {
+			var dx f32 = subX - jellyX[i]
+			var dy f32 = subY - jellyY[i]
+			if dx*dx+dy*dy < 800.0 {
+				lifeLose("Stung by a jellyfish!")
+			}
+		}
+	}
+	if hurtTime > 0.0 {
+		hurtTime = hurtTime - delta
+	}
+}
+
+func ellipse(x f32, y f32, radiusX f32, radiusY f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(x, y)
+	for i := 0; i <= 20; i++ {
+		var angle f32 = i32.f32(i) * 6.2831853 / 20.0
+		gl.Vertex2f(x+f32.cos(angle)*radiusX, y+f32.sin(angle)*radiusY)
+	}
+	gl.End()
+}
+
+func rectangle(left f32, bottom f32, width f32, height f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(left, bottom)
+	gl.Vertex2f(left+width, bottom)
+	gl.Vertex2f(left+width, bottom+height)
+	gl.Vertex2f(left, bottom+height)
+	gl.End()
+}
+
+func sceneDraw() {
+	global subX, subY, oxygen, carried, rescued, lives, hurtTime, gameOver, diverX, diverY, diverWaiting, jellyX, jellyY, jellyPhase, rockX, rockHeight, surfaceY, clock
+	gl.ClearColor(0.0, 0.03, 0.1, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+	gl.Begin(gl.QUADS)
+	gl.Color3f(0.0, 0.02, 0.08)
+	gl.Vertex2f(0.0, 0.0)
+	gl.Vertex2f(800.0, 0.0)
+	gl.Color3f(0.0, 0.25, 0.45)
+	gl.Vertex2f(800.0, surfaceY)
+	gl.Vertex2f(0.0, surfaceY)
+	gl.End()
+	gl.Color3f(0.55, 0.75, 0.95)
+	rectangle(0.0, surfaceY, 800.0, 100.0)
+	gl.Color3f(0.2, 0.5, 0.75)
+	gl.Begin(gl.TRIANGLE_STRIP)
+	for i := 0; i <= 40; i++ {
+		var x f32 = i32.f32(i) * 20.0
+		gl.Vertex2f(x, surfaceY-6.0)
+		gl.Vertex2f(x, surfaceY+4.0*f32.sin(x*0.05+clock*2.0))
+	}
+	gl.End()
+	gl.Color3f(0.9, 0.9, 0.92)
+	gl.Begin(gl.POLYGON)
+	gl.Vertex2f(330.0, surfaceY+2.0)
+	gl.Vertex2f(470.0, surfaceY+2.0)
+	gl.Vertex2f(490.0, surfaceY+25.0)
+	gl.Vertex2f(310.0, surfaceY+25.0)
+	gl.End()
+	gl.Color3f(0.8, 0.2, 0.2)
+	rectangle(380.0, surfaceY+25.0, 40.0, 22.0)
+	for i := 0; i < 14; i++ {
+		gl.Color3f(0.12, 0.1, 0.14)
+		gl.Begin(gl.TRIANGLES)
+		gl.Vertex2f(rockX[i]-20.0, 0.0)
+		gl.Vertex2f(rockX[i]+80.0, 0.0)
+		gl.Vertex2f(rockX[i]+30.0, rockHeight[i]+20.0)
+		gl.End()
+	}
+	for i := 0; i < 6; i++ {
+		if diverWaiting[i] {
+			var wave f32 = f32.sin(clock*4.0+i32.f32(i)) * 4.0
+			gl.Color3f(1.0, 0.55, 0.1)
+			rectangle(diverX[i]-5.0, diverY[i]-10.0, 10.0, 18.0)
+			gl.Color3f(0.95, 0.8, 0.6)
+			ellipse(diverX[i], diverY[i]+13.0, 6.0, 6.0)
+			gl.Color3f(1.0, 0.55, 0.1)
+			gl.Begin(gl.LINES)
+			gl.Vertex2f(diverX[i]+5.0, diverY[i]+4.0)
+			gl.Vertex2f(diverX[i]+14.0, diverY[i]+14.0+wave)
+			gl.End()
+			gl.Color4f(0.8, 0.95, 1.0, 0.6)
+			ellipse(diverX[i]+3.0, diverY[i]+28.0+f32.sin(clock*2.0+i32.f32(i))*6.0, 3.0, 3.0)
+		}
+	}
+	for i := 0; i < 5; i++ {
+		var pulse f32 = 1.0 + 0.15*f32.sin(jellyPhase[i]*5.0)
+		gl.Color4f(1.0, 0.4, 0.9, 0.75)
+		ellipse(jellyX[i], jellyY[i], 16.0*pulse, 11.0)
+		gl.Color4f(1.0, 0.6, 0.95, 0.6)
+		gl.Begin(gl.LINES)
+		for t := 0; t < 4; t++ {
+			var tx f32 = jellyX[i] - 9.0 + i32.f32(t)*6.0
+			gl.Vertex2f(tx, jellyY[i])
+			gl.Vertex2f(tx+f32.sin(jellyPhase[i]*3.0+i32.f32(t))*4.0, jellyY[i]-26.0)
+		}
+		gl.End()
+	}
+	var blink bool = hurtTime > 0.0 && f32.sin(clock*30.0) > 0.0
+	if blink == false {
+		gl.Color4f(1.0, 0.95, 0.4, 0.15)
+		gl.Begin(gl.TRIANGLES)
+		gl.Vertex2f(subX+20.0, subY)
+		gl.Vertex2f(subX+180.0, subY+50.0)
+		gl.Vertex2f(subX+180.0, subY-50.0)
+		gl.End()
+		gl.Color3f(1.0, 0.85, 0.1)
+		ellipse(subX, subY, 30.0, 14.0)
+		rectangle(subX-8.0, subY+8.0, 16.0, 14.0)
+		gl.Color3f(0.3, 0.6, 0.9)
+		ellipse(subX+12.0, subY+2.0, 5.0, 5.0)
+		ellipse(subX-2.0, subY+2.0, 5.0, 5.0)
+		gl.Color3f(0.7, 0.6, 0.1)
+		rectangle(subX-38.0, subY-8.0, 8.0, 16.0)
+	}
+	gl.Color3f(0.2, 0.2, 0.25)
+	rectangle(20.0, 570.0, 204.0, 16.0)
+	gl.Color3f(1.0-oxygen, oxygen, 0.3)
+	rectangle(22.0, 572.0, 200.0*fmax(oxygen, 0.0), 12.0)
+	for i := 0; i < carried; i++ {
+		gl.Color3f(1.0, 0.55, 0.1)
+		ellipse(250.0+i32.f32(i)*22.0, 578.0, 8.0, 8.0)
+	}
+	for i := 0; i < lives; i++ {
+		gl.Color3f(1.0, 0.85, 0.1)
+		ellipse(760.0-i32.f32(i)*30.0, 578.0, 11.0, 6.0)
+	}
+	if gameOver {
+		gl.Color4f(0.0, 0.0, 0.0, 0.55)
+		rectangle(0.0, 0.0, 800.0, 600.0)
+	}
+}
+
+func main() {
+	global gameOver, restartAsked, clock
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Submarine Rescue")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	gameStart()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = fmin(now-lastTime, 0.05)
+		lastTime = now
+		clock = clock + delta
+		if restartAsked {
+			restartAsked = false
+			if gameOver {
+				gameStart()
+			}
+		}
+		if gameOver == false {
+			worldStep(delta)
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		sceneDraw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

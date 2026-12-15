@@ -12,7 +12,7 @@ tools: ## Build cx, backendstore, cx.wasm and gamebench into build/
 	CGO_ENABLED=0 $(GO) build -o $(BUILD)/cx github.com/skycoin/skycoin-cx
 	CGO_ENABLED=0 $(GO) build -o $(BUILD)/backendstore github.com/skycoin/skycoin-cx-agents/microagents-cx.tools
 	GOOS=js GOARCH=wasm $(GO) build -tags cxfx -o $(BUILD)/cx.wasm ./cmd/cx
-	$(GO) build -o $(BUILD)/gamebench ./cmd/gamebench
+	CGO_ENABLED=0 $(GO) build -o $(BUILD)/gamebench ./cmd/gamebench
 	cp "$$($(GO) env GOROOT)/lib/wasm/wasm_exec.js" "$$($(GO) env GOROOT)/lib/wasm/wasm_exec_node.js" $(BUILD)/
 
 site: ## Write the gallery from runs/ into _site

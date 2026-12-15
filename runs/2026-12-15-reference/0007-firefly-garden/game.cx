@@ -1,0 +1,286 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+// Firefly garden: move the jar with the mouse and click a firefly while it
+// is lit. Catch twenty before the moon sets. Enter starts a new night.
+
+var jarX f32 = 400.0
+var jarY f32 = 300.0
+var clickAsked bool
+var restartAsked bool
+var flyX [12]f32
+var flyY [12]f32
+var flyHeading [12]f32
+var flyPhase [12]f32
+var flyRate [12]f32
+var caught i32
+var nightTime f32
+var nightLength f32 = 90.0
+var over bool
+var flowerX [16]f32
+var flowerHue [16]f32
+var clock f32
+
+func fmin(a f32, b f32) (r f32) {
+	r = a
+	if b < a {
+		r = b
+	}
+}
+
+func fmax(a f32, b f32) (r f32) {
+	r = a
+	if b > a {
+		r = b
+	}
+}
+
+func flySpawn(i i32) {
+	global flyX, flyY, flyHeading, flyPhase, flyRate
+	flyX[i] = i32.f32(i32.rand(40, 760))
+	flyY[i] = i32.f32(i32.rand(120, 480))
+	flyHeading[i] = i32.f32(i32.rand(0, 628)) / 100.0
+	flyPhase[i] = i32.f32(i32.rand(0, 628)) / 100.0
+	flyRate[i] = 0.8 + i32.f32(i32.rand(0, 120))/100.0
+}
+
+func nightStart() {
+	global caught, nightTime, over, flowerX, flowerHue
+	for i := 0; i < 12; i++ {
+		flySpawn(i)
+	}
+	for i := 0; i < 16; i++ {
+		flowerX[i] = i32.f32(25 + i*50 + i32.rand(0, 20))
+		flowerHue[i] = i32.f32(i32.rand(0, 100)) / 100.0
+	}
+	caught = 0
+	nightTime = 0.0
+	over = false
+	string.PrintLine("Firefly garden: move the jar with the mouse, click a firefly while it glows.")
+	string.PrintLine("Catch twenty before the moon goes down.")
+}
+
+func cursorMoved(window i32, x f64, y f64) {
+	global jarX, jarY
+	jarX = f64.f32(x)
+	jarY = 600.0 - f64.f32(y)
+}
+
+func buttonChanged(window i32, button i32, action i32, mods i32) {
+	global clickAsked
+	if button == 0 && action == 1 {
+		clickAsked = true
+	}
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global restartAsked
+	if key == 257 && action == 1 {
+		restartAsked = true
+	}
+}
+
+func flyLit(i i32) (lit f32) {
+	global flyPhase
+	lit = fmax(0.0, f32.sin(flyPhase[i]))
+}
+
+func jarSwing() {
+	global jarX, jarY, flyX, flyY, caught, over, nightTime
+	var best i32 = -1
+	for i := 0; i < 12; i++ {
+		var dx f32 = flyX[i] - jarX
+		var dy f32 = flyY[i] - jarY
+		if dx*dx+dy*dy < 1600.0 && flyLit(i) > 0.3 {
+			best = i
+		}
+	}
+	if best >= 0 {
+		caught = caught + 1
+		flySpawn(best)
+		string.PrintLine(string.Concatenation(string.Concatenation("Caught one! ", i32.str(caught)), " of 20"))
+		if caught >= 20 {
+			over = true
+			string.PrintLine(string.Concatenation("The jar is full of light. You won with ", string.Concatenation(i32.str(f32.i32(90.0-nightTime)), " seconds of night left.")))
+		}
+	}
+}
+
+func ellipse(x f32, y f32, radiusX f32, radiusY f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(x, y)
+	for i := 0; i <= 24; i++ {
+		var angle f32 = i32.f32(i) * 6.2831853 / 24.0
+		gl.Vertex2f(x+f32.cos(angle)*radiusX, y+f32.sin(angle)*radiusY)
+	}
+	gl.End()
+}
+
+func glowDraw(x f32, y f32, radius f32, red f32, green f32, blue f32, alpha f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Color4f(red, green, blue, alpha)
+	gl.Vertex2f(x, y)
+	gl.Color4f(red, green, blue, 0.0)
+	for i := 0; i <= 24; i++ {
+		var angle f32 = i32.f32(i) * 6.2831853 / 24.0
+		gl.Vertex2f(x+f32.cos(angle)*radius, y+f32.sin(angle)*radius)
+	}
+	gl.End()
+}
+
+func worldStep(delta f32) {
+	global flyX, flyY, flyHeading, flyPhase, flyRate, nightTime, nightLength, over, caught
+	nightTime = nightTime + delta
+	if nightTime >= nightLength {
+		over = true
+		string.PrintLine(string.Concatenation(string.Concatenation("The moon went down. You caught ", i32.str(caught)), " fireflies. Press enter for another night."))
+	}
+	for i := 0; i < 12; i++ {
+		flyHeading[i] = flyHeading[i] + (i32.f32(i32.rand(0, 200))/100.0-1.0)*delta*3.0
+		flyX[i] = flyX[i] + f32.cos(flyHeading[i])*50.0*delta
+		flyY[i] = flyY[i] + f32.sin(flyHeading[i])*35.0*delta
+		if flyX[i] < 20.0 || flyX[i] > 780.0 || flyY[i] < 110.0 || flyY[i] > 520.0 {
+			flyHeading[i] = flyHeading[i] + 3.14159
+			flyX[i] = fmin(fmax(flyX[i], 20.0), 780.0)
+			flyY[i] = fmin(fmax(flyY[i], 110.0), 520.0)
+		}
+		flyPhase[i] = flyPhase[i] + flyRate[i]*delta*2.0
+	}
+}
+
+func sceneDraw() {
+	global jarX, jarY, flyX, flyY, caught, nightTime, nightLength, flowerX, flowerHue, clock, over
+	gl.ClearColor(0.02, 0.03, 0.08, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+	gl.Begin(gl.QUADS)
+	gl.Color3f(0.02, 0.03, 0.1)
+	gl.Vertex2f(0.0, 600.0)
+	gl.Vertex2f(800.0, 600.0)
+	gl.Color3f(0.08, 0.06, 0.2)
+	gl.Vertex2f(800.0, 100.0)
+	gl.Vertex2f(0.0, 100.0)
+	gl.End()
+	var moonProgress f32 = nightTime / nightLength
+	var moonX f32 = 80.0 + moonProgress*640.0
+	var moonY f32 = 300.0 + f32.sin(3.14159*(1.0-moonProgress))*250.0
+	glowDraw(moonX, moonY, 90.0, 0.8, 0.8, 0.6, 0.25)
+	gl.Color3f(0.95, 0.93, 0.8)
+	ellipse(moonX, moonY, 30.0, 30.0)
+	gl.Color3f(0.04, 0.1, 0.05)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(0.0, 0.0)
+	gl.Vertex2f(800.0, 0.0)
+	gl.Vertex2f(800.0, 110.0)
+	gl.Vertex2f(0.0, 110.0)
+	gl.End()
+	for i := 0; i < 16; i++ {
+		var sway f32 = f32.sin(clock*1.5+i32.f32(i)) * 5.0
+		gl.Color3f(0.1, 0.3, 0.12)
+		gl.Begin(gl.LINES)
+		gl.Vertex2f(flowerX[i], 60.0)
+		gl.Vertex2f(flowerX[i]+sway, 120.0)
+		gl.End()
+		gl.Color3f(0.6+flowerHue[i]*0.4, 0.25, 0.55+0.4*(1.0-flowerHue[i]))
+		for p := 0; p < 5; p++ {
+			var angle f32 = i32.f32(p) * 1.2566
+			ellipse(flowerX[i]+sway+f32.cos(angle)*7.0, 120.0+f32.sin(angle)*7.0, 6.0, 6.0)
+		}
+		gl.Color3f(1.0, 0.85, 0.3)
+		ellipse(flowerX[i]+sway, 120.0, 4.0, 4.0)
+	}
+	for i := 0; i < 12; i++ {
+		var lit f32 = flyLit(i)
+		glowDraw(flyX[i], flyY[i], 10.0+lit*28.0, 0.8, 1.0, 0.3, lit*0.7)
+		gl.Color3f(0.3+lit*0.7, 0.35+lit*0.65, 0.1+lit*0.2)
+		ellipse(flyX[i], flyY[i], 3.0, 3.0)
+	}
+	var fill f32 = i32.f32(caught) / 20.0
+	glowDraw(jarX, jarY, 30.0+fill*70.0, 0.9, 1.0, 0.4, fill*0.6)
+	gl.Color4f(0.7, 0.85, 0.95, 0.25)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(jarX-22.0, jarY-28.0)
+	gl.Vertex2f(jarX+22.0, jarY-28.0)
+	gl.Vertex2f(jarX+22.0, jarY+22.0)
+	gl.Vertex2f(jarX-22.0, jarY+22.0)
+	gl.End()
+	gl.Color4f(0.9, 1.0, 0.4, 0.2+fill*0.6)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(jarX-20.0, jarY-26.0)
+	gl.Vertex2f(jarX+20.0, jarY-26.0)
+	gl.Vertex2f(jarX+20.0, jarY-26.0+46.0*fill)
+	gl.Vertex2f(jarX-20.0, jarY-26.0+46.0*fill)
+	gl.End()
+	gl.Color3f(0.5, 0.4, 0.3)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(jarX-18.0, jarY+22.0)
+	gl.Vertex2f(jarX+18.0, jarY+22.0)
+	gl.Vertex2f(jarX+18.0, jarY+30.0)
+	gl.Vertex2f(jarX-18.0, jarY+30.0)
+	gl.End()
+	for i := 0; i < 20; i++ {
+		if i < caught {
+			gl.Color3f(0.9, 1.0, 0.4)
+		} else {
+			gl.Color3f(0.2, 0.22, 0.3)
+		}
+		ellipse(30.0+i32.f32(i)*18.0, 575.0, 5.0, 5.0)
+	}
+	if over {
+		gl.Color4f(0.0, 0.0, 0.0, 0.4)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(0.0, 0.0)
+		gl.Vertex2f(800.0, 0.0)
+		gl.Vertex2f(800.0, 600.0)
+		gl.Vertex2f(0.0, 600.0)
+		gl.End()
+	}
+}
+
+func main() {
+	global clickAsked, restartAsked, over, clock
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Firefly Garden")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetCursorPosCallback(window, cursorMoved)
+	glfw.SetMouseButtonCallback(window, buttonChanged)
+	glfw.SetKeyCallback(window, keyChanged)
+	nightStart()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = fmin(now-lastTime, 0.05)
+		lastTime = now
+		clock = clock + delta
+		if restartAsked {
+			restartAsked = false
+			if over {
+				nightStart()
+			}
+		}
+		if clickAsked {
+			clickAsked = false
+			if over == false {
+				jarSwing()
+			}
+		}
+		if over == false {
+			worldStep(delta)
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		sceneDraw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

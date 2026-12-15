@@ -1,0 +1,315 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+// Duck crossing: hop with the arrow keys across four lanes of traffic and a
+// river of floating logs to the pond at the top. Every crossing makes the
+// traffic faster.
+
+var cellSize f32 = 50.0
+var duckColumn i32
+var duckRow i32
+var duckX f32
+var hopTime f32
+var crossings i32
+var deaths i32
+var pace f32
+var flashTime f32
+var carX [12]f32
+var carWidth [12]f32
+var carRed [12]f32
+var laneSpeed [8]f32
+var logX [12]f32
+var logWidth [12]f32
+var clock f32
+
+func fmin(a f32, b f32) (r f32) {
+	r = a
+	if b < a {
+		r = b
+	}
+}
+
+func fmax(a f32, b f32) (r f32) {
+	r = a
+	if b > a {
+		r = b
+	}
+}
+
+func duckReset() {
+	global duckColumn, duckRow, duckX, cellSize
+	duckColumn = 8
+	duckRow = 0
+	duckX = i32.f32(duckColumn)*cellSize + cellSize*0.5
+}
+
+func trafficStart() {
+	global carX, carWidth, carRed, laneSpeed, logX, logWidth
+	for lane := 0; lane < 4; lane++ {
+		var direction f32 = 1.0
+		if lane%2 == 1 {
+			direction = -1.0
+		}
+		laneSpeed[lane] = direction * i32.f32(70+lane*25)
+		for k := 0; k < 3; k++ {
+			carX[lane*3+k] = i32.f32(k*290 + i32.rand(0, 80))
+			carWidth[lane*3+k] = 60.0
+			if i32.rand(0, 3) == 0 {
+				carWidth[lane*3+k] = 110.0
+			}
+			carRed[lane*3+k] = i32.f32(i32.rand(20, 100)) / 100.0
+		}
+	}
+	for lane := 0; lane < 4; lane++ {
+		var direction f32 = -1.0
+		if lane%2 == 1 {
+			direction = 1.0
+		}
+		laneSpeed[4+lane] = direction * i32.f32(45+lane*15)
+		for k := 0; k < 3; k++ {
+			logX[lane*3+k] = i32.f32(k*280 + i32.rand(0, 60))
+			logWidth[lane*3+k] = i32.f32(130 + i32.rand(0, 50))
+		}
+	}
+}
+
+func gameStart() {
+	global crossings, deaths, pace
+	crossings = 0
+	deaths = 0
+	pace = 1.0
+	trafficStart()
+	duckReset()
+	string.PrintLine("Duck crossing: hop with the arrow keys. Cross the road and the river to the pond.")
+}
+
+func duckHit(reason str) {
+	global deaths, flashTime, crossings
+	deaths = deaths + 1
+	flashTime = 0.4
+	string.PrintLine(string.Concatenation(reason, string.Concatenation(" Back to the start. Crossings: ", i32.str(crossings))))
+	duckReset()
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global duckColumn, duckRow, duckX, cellSize, hopTime, crossings, pace
+	if action == 1 {
+		if key == 265 && duckRow < 11 {
+			duckRow = duckRow + 1
+			hopTime = 0.15
+		}
+		if key == 264 && duckRow > 0 {
+			duckRow = duckRow - 1
+			hopTime = 0.15
+		}
+		if key == 263 && duckX > cellSize {
+			duckX = duckX - cellSize
+			hopTime = 0.15
+		}
+		if key == 262 && duckX < 800.0-cellSize {
+			duckX = duckX + cellSize
+			hopTime = 0.15
+		}
+		if duckRow == 11 {
+			crossings = crossings + 1
+			pace = pace + 0.2
+			string.PrintLine(string.Concatenation("Home at the pond! Crossings: ", i32.str(crossings)))
+			duckReset()
+		}
+	}
+}
+
+func worldStep(delta f32) {
+	global carX, carWidth, laneSpeed, logX, logWidth, duckRow, duckX, pace, hopTime, flashTime, cellSize
+	for lane := 0; lane < 4; lane++ {
+		for k := 0; k < 3; k++ {
+			var i i32 = lane*3 + k
+			carX[i] = carX[i] + laneSpeed[lane]*pace*delta
+			if carX[i] > 860.0 {
+				carX[i] = 0.0 - carWidth[i] - 40.0
+			}
+			if carX[i] < 0.0-carWidth[i]-60.0 {
+				carX[i] = 840.0
+			}
+		}
+	}
+	for lane := 0; lane < 4; lane++ {
+		for k := 0; k < 3; k++ {
+			var i i32 = lane*3 + k
+			logX[i] = logX[i] + laneSpeed[4+lane]*pace*delta
+			if logX[i] > 860.0 {
+				logX[i] = 0.0 - logWidth[i] - 40.0
+			}
+			if logX[i] < 0.0-logWidth[i]-60.0 {
+				logX[i] = 840.0
+			}
+		}
+	}
+	if hopTime > 0.0 {
+		hopTime = hopTime - delta
+	}
+	if flashTime > 0.0 {
+		flashTime = flashTime - delta
+	}
+	if duckRow >= 1 && duckRow <= 4 {
+		var lane i32 = duckRow - 1
+		for k := 0; k < 3; k++ {
+			var i i32 = lane*3 + k
+			if duckX+14.0 > carX[i] && duckX-14.0 < carX[i]+carWidth[i] {
+				duckHit("Honk! The duck was hit.")
+			}
+		}
+	}
+	if duckRow >= 6 && duckRow <= 9 {
+		var lane i32 = duckRow - 6
+		var riding bool = false
+		for k := 0; k < 3; k++ {
+			var i i32 = lane*3 + k
+			if duckX > logX[i] && duckX < logX[i]+logWidth[i] {
+				riding = true
+			}
+		}
+		if riding {
+			duckX = duckX + laneSpeed[4+lane]*pace*delta
+			if duckX < 10.0 || duckX > 790.0 {
+				duckHit("The log carried the duck away.")
+			}
+		} else {
+			duckHit("Splash! The duck fell in the river.")
+		}
+	}
+}
+
+func rectangle(left f32, bottom f32, width f32, height f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(left, bottom)
+	gl.Vertex2f(left+width, bottom)
+	gl.Vertex2f(left+width, bottom+height)
+	gl.Vertex2f(left, bottom+height)
+	gl.End()
+}
+
+func ellipse(x f32, y f32, radiusX f32, radiusY f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(x, y)
+	for i := 0; i <= 20; i++ {
+		var angle f32 = i32.f32(i) * 6.2831853 / 20.0
+		gl.Vertex2f(x+f32.cos(angle)*radiusX, y+f32.sin(angle)*radiusY)
+	}
+	gl.End()
+}
+
+func sceneDraw() {
+	global carX, carWidth, carRed, laneSpeed, logX, logWidth, duckRow, duckX, hopTime, cellSize, crossings, flashTime, clock
+	gl.ClearColor(0.2, 0.55, 0.25, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+	gl.Color3f(0.25, 0.6, 0.28)
+	rectangle(0.0, 0.0, 800.0, cellSize)
+	gl.Color3f(0.18, 0.18, 0.2)
+	rectangle(0.0, cellSize, 800.0, cellSize*4.0)
+	gl.Color3f(0.9, 0.85, 0.3)
+	for lane := 1; lane < 4; lane++ {
+		for k := 0; k < 16; k++ {
+			rectangle(i32.f32(k)*50.0+10.0, cellSize+i32.f32(lane)*cellSize-2.0, 26.0, 4.0)
+		}
+	}
+	gl.Color3f(0.3, 0.62, 0.3)
+	rectangle(0.0, cellSize*5.0, 800.0, cellSize)
+	gl.Color3f(0.1, 0.35, 0.65)
+	rectangle(0.0, cellSize*6.0, 800.0, cellSize*4.0)
+	gl.Color4f(0.6, 0.8, 1.0, 0.25)
+	for k := 0; k < 20; k++ {
+		var waveX f32 = i32.f32((k*97)%800) + f32.sin(clock+i32.f32(k))*20.0
+		rectangle(waveX, cellSize*6.0+i32.f32((k*37)%190), 18.0, 3.0)
+	}
+	gl.Color3f(0.3, 0.6, 0.3)
+	rectangle(0.0, cellSize*10.0, 800.0, cellSize)
+	gl.Color3f(0.2, 0.5, 0.8)
+	rectangle(0.0, cellSize*11.0, 800.0, cellSize)
+	gl.Color3f(0.3, 0.75, 0.4)
+	for k := 0; k < 8; k++ {
+		ellipse(i32.f32(k)*100.0+50.0, cellSize*11.5, 20.0, 10.0)
+	}
+	for lane := 0; lane < 4; lane++ {
+		for k := 0; k < 3; k++ {
+			var i i32 = lane*3 + k
+			gl.Color3f(0.45, 0.28, 0.12)
+			rectangle(logX[i], cellSize*i32.f32(6+lane)+8.0, logWidth[i], cellSize-16.0)
+			gl.Color3f(0.6, 0.4, 0.2)
+			ellipse(logX[i]+logWidth[i], cellSize*i32.f32(6+lane)+cellSize*0.5, 8.0, 17.0)
+		}
+	}
+	for lane := 0; lane < 4; lane++ {
+		for k := 0; k < 3; k++ {
+			var i i32 = lane*3 + k
+			var bottom f32 = cellSize*i32.f32(1+lane) + 9.0
+			gl.Color3f(carRed[i], 0.2, 0.9-carRed[i]*0.6)
+			rectangle(carX[i], bottom, carWidth[i], cellSize-18.0)
+			gl.Color3f(0.7, 0.85, 1.0)
+			rectangle(carX[i]+carWidth[i]*0.3, bottom+6.0, carWidth[i]*0.35, cellSize-30.0)
+			gl.Color3f(1.0, 1.0, 0.7)
+			if laneSpeed[lane] > 0.0 {
+				rectangle(carX[i]+carWidth[i]-4.0, bottom+4.0, 4.0, 6.0)
+			} else {
+				rectangle(carX[i], bottom+4.0, 4.0, 6.0)
+			}
+		}
+	}
+	var hop f32 = fmax(hopTime, 0.0) * 40.0
+	var duckY f32 = i32.f32(duckRow)*cellSize + cellSize*0.5 + hop
+	gl.Color4f(0.0, 0.0, 0.0, 0.25)
+	ellipse(duckX, duckY-hop-12.0, 14.0, 5.0)
+	gl.Color3f(1.0, 0.95, 0.85)
+	ellipse(duckX, duckY, 15.0, 12.0)
+	ellipse(duckX, duckY+12.0, 8.0, 8.0)
+	gl.Color3f(1.0, 0.6, 0.1)
+	gl.Begin(gl.TRIANGLES)
+	gl.Vertex2f(duckX-3.0, duckY+15.0)
+	gl.Vertex2f(duckX+3.0, duckY+15.0)
+	gl.Vertex2f(duckX, duckY+23.0)
+	gl.End()
+	gl.Color3f(0.0, 0.0, 0.0)
+	ellipse(duckX-3.0, duckY+13.0, 1.5, 1.5)
+	ellipse(duckX+3.0, duckY+13.0, 1.5, 1.5)
+	for k := 0; k < crossings; k++ {
+		gl.Color3f(1.0, 0.95, 0.85)
+		ellipse(20.0+i32.f32(k)*18.0, 25.0, 6.0, 5.0)
+	}
+	if flashTime > 0.0 {
+		gl.Color4f(1.0, 0.2, 0.1, flashTime)
+		rectangle(0.0, 0.0, 800.0, 600.0)
+	}
+}
+
+func main() {
+	global clock
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Duck Crossing")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	gameStart()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = fmin(now-lastTime, 0.05)
+		lastTime = now
+		clock = clock + delta
+		worldStep(delta)
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		sceneDraw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}
