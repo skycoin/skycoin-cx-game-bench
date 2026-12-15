@@ -32,6 +32,7 @@ func testRun(args []string) error {
 	site := flags.String("site", "_site", "the site gamebench site wrote, which must hold the run")
 	browser := flags.String("browser", "brave", "Brave or Chrome binary, run headless")
 	only := flags.String("games", "", "comma separated game folders to test, default all")
+	galleryURL := flags.String("url", "", "test a gallery served here, such as the published one, instead of -site")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -43,11 +44,15 @@ func testRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	base, stopServer, err := siteServe(*site)
-	if err != nil {
-		return err
+	base := strings.TrimSuffix(*galleryURL, "/")
+	if base == "" {
+		served, stopServer, err := siteServe(*site)
+		if err != nil {
+			return err
+		}
+		defer stopServer()
+		base = served
 	}
-	defer stopServer()
 	b, err := browserStart(*browser)
 	if err != nil {
 		return err
