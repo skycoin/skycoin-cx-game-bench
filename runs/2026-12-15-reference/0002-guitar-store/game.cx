@@ -1,0 +1,363 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+// Guitar store: a customer at the counter wants a guitar of one color. Run
+// along the wall with the arrow keys, press space under a guitar to take
+// it down, bring it to the counter on the left and press space to sell it.
+// A customer who waits too long walks out, and three walkouts close the
+// store. Enter opens it again.
+
+var guitarRed [8]f32
+var guitarGreen [8]f32
+var guitarBlue [8]f32
+var guitarOnWall [8]bool
+var workerX f32
+var carrying i32
+var customerHere bool
+var customerWants i32
+var customerPatience f32
+var customerWait f32
+var customerArriving f32
+var customerLook f32
+var money i32
+var sales i32
+var walkouts i32
+var dayTime f32
+var closed bool
+var leftHeld bool
+var rightHeld bool
+var spaceAsked bool
+var restartAsked bool
+var cashFlash f32
+var clock f32
+
+func fmin(a f32, b f32) (r f32) {
+	r = a
+	if b < a {
+		r = b
+	}
+}
+
+func fmax(a f32, b f32) (r f32) {
+	r = a
+	if b > a {
+		r = b
+	}
+}
+
+func guitarX(i i32) (x f32) {
+	x = 250.0 + i32.f32(i)*70.0
+}
+
+func storeOpen() {
+	global guitarRed, guitarGreen, guitarBlue, guitarOnWall, workerX, carrying, customerHere, customerArriving, money, sales, walkouts, dayTime, closed
+	guitarRed[0], guitarGreen[0], guitarBlue[0] = 0.9, 0.1, 0.1
+	guitarRed[1], guitarGreen[1], guitarBlue[1] = 0.1, 0.4, 0.95
+	guitarRed[2], guitarGreen[2], guitarBlue[2] = 0.1, 0.8, 0.3
+	guitarRed[3], guitarGreen[3], guitarBlue[3] = 1.0, 0.85, 0.1
+	guitarRed[4], guitarGreen[4], guitarBlue[4] = 0.7, 0.2, 0.9
+	guitarRed[5], guitarGreen[5], guitarBlue[5] = 1.0, 0.5, 0.1
+	guitarRed[6], guitarGreen[6], guitarBlue[6] = 0.95, 0.95, 0.95
+	guitarRed[7], guitarGreen[7], guitarBlue[7] = 0.15, 0.15, 0.15
+	for i := 0; i < 8; i++ {
+		guitarOnWall[i] = true
+	}
+	workerX = 160.0
+	carrying = -1
+	customerHere = false
+	customerArriving = 1.5
+	money = 0
+	sales = 0
+	walkouts = 0
+	dayTime = 0.0
+	closed = false
+	string.PrintLine("Guitar store: arrows run, space takes a guitar down or sells it at the counter.")
+	string.PrintLine("Watch the customer's bubble for the color they want.")
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global leftHeld, rightHeld, spaceAsked, restartAsked
+	var down bool = action != 0
+	if key == 263 {
+		leftHeld = down
+	}
+	if key == 262 {
+		rightHeld = down
+	}
+	if key == 32 && action == 1 {
+		spaceAsked = true
+	}
+	if key == 257 && action == 1 {
+		restartAsked = true
+	}
+}
+
+func customerNext() {
+	global customerHere, customerWants, customerPatience, customerWait, customerLook, guitarOnWall, carrying, dayTime
+	var choice i32 = i32.rand(0, 8)
+	for guitarOnWall[choice] == false && choice != carrying {
+		choice = i32.rand(0, 8)
+	}
+	customerHere = true
+	customerWants = choice
+	customerWait = fmax(9.0, 22.0-dayTime*0.12)
+	customerPatience = customerWait
+	customerLook = i32.f32(i32.rand(0, 100)) / 100.0
+}
+
+func spacePressed() {
+	global workerX, carrying, guitarOnWall, customerHere, customerWants, customerPatience, customerArriving, money, sales, cashFlash, dayTime
+	if carrying < 0 {
+		for i := 0; i < 8; i++ {
+			if guitarOnWall[i] && f32.abs(workerX-guitarX(i)) < 30.0 {
+				guitarOnWall[i] = false
+				carrying = i
+			}
+		}
+	} else if workerX < 200.0 && customerHere {
+		if carrying == customerWants {
+			var price i32 = 300 + f32.i32(customerPatience*20.0)
+			money = money + price
+			sales = sales + 1
+			cashFlash = 0.6
+			string.PrintLine(string.Concatenation(string.Concatenation("Sold! +$", i32.str(price)), string.Concatenation("   Till: $", i32.str(money))))
+			customerHere = false
+			customerArriving = fmax(0.6, 3.0-dayTime*0.02)
+		} else {
+			customerPatience = customerPatience - 3.0
+			string.PrintLine("\"That's not the one I asked for!\"")
+		}
+		guitarOnWall[carrying] = true
+		carrying = -1
+	} else if f32.abs(workerX-guitarX(carrying)) < 30.0 {
+		guitarOnWall[carrying] = true
+		carrying = -1
+	}
+}
+
+func worldStep(delta f32) {
+	global workerX, leftHeld, rightHeld, spaceAsked, customerHere, customerPatience, customerArriving, walkouts, dayTime, closed, cashFlash, money, sales
+	dayTime = dayTime + delta
+	var speed f32 = 320.0
+	if leftHeld {
+		workerX = fmax(workerX-speed*delta, 120.0)
+	}
+	if rightHeld {
+		workerX = fmin(workerX+speed*delta, 780.0)
+	}
+	if spaceAsked {
+		spaceAsked = false
+		spacePressed()
+	}
+	if customerHere {
+		customerPatience = customerPatience - delta
+		if customerPatience <= 0.0 {
+			customerHere = false
+			walkouts = walkouts + 1
+			customerArriving = 1.5
+			string.PrintLine(string.Concatenation("The customer got bored and left. Walkouts: ", i32.str(walkouts)))
+			if walkouts >= 3 {
+				closed = true
+				string.PrintLine(string.Concatenation(string.Concatenation("Three walkouts, the store closes. Sales: ", i32.str(sales)), string.Concatenation("  Money: $", i32.str(money))))
+				string.PrintLine("Press enter to open again.")
+			}
+		}
+	} else {
+		customerArriving = customerArriving - delta
+		if customerArriving <= 0.0 {
+			customerNext()
+		}
+	}
+	if cashFlash > 0.0 {
+		cashFlash = cashFlash - delta
+	}
+}
+
+func rectangle(left f32, bottom f32, width f32, height f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(left, bottom)
+	gl.Vertex2f(left+width, bottom)
+	gl.Vertex2f(left+width, bottom+height)
+	gl.Vertex2f(left, bottom+height)
+	gl.End()
+}
+
+func ellipse(x f32, y f32, radiusX f32, radiusY f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(x, y)
+	for i := 0; i <= 20; i++ {
+		var angle f32 = i32.f32(i) * 6.2831853 / 20.0
+		gl.Vertex2f(x+f32.cos(angle)*radiusX, y+f32.sin(angle)*radiusY)
+	}
+	gl.End()
+}
+
+func guitarDraw(i i32, x f32, y f32, scale f32) {
+	global guitarRed, guitarGreen, guitarBlue
+	gl.PushMatrix()
+	gl.Translatef(x, y, 0.0)
+	gl.Scalef(scale, scale, 1.0)
+	gl.Color3f(0.35, 0.22, 0.12)
+	rectangle(-3.0, 30.0, 6.0, 70.0)
+	gl.Color3f(0.2, 0.12, 0.06)
+	rectangle(-6.0, 96.0, 12.0, 16.0)
+	gl.Color3f(guitarRed[i], guitarGreen[i], guitarBlue[i])
+	ellipse(0.0, 0.0, 24.0, 26.0)
+	ellipse(0.0, 32.0, 17.0, 17.0)
+	gl.Color3f(0.05, 0.05, 0.05)
+	ellipse(0.0, 18.0, 6.0, 6.0)
+	gl.Color3f(0.85, 0.85, 0.8)
+	gl.Begin(gl.LINES)
+	gl.Vertex2f(-2.0, -12.0)
+	gl.Vertex2f(-2.0, 100.0)
+	gl.Vertex2f(2.0, -12.0)
+	gl.Vertex2f(2.0, 100.0)
+	gl.End()
+	gl.PopMatrix()
+}
+
+func sceneDraw() {
+	global guitarOnWall, workerX, carrying, customerHere, customerWants, customerPatience, customerWait, customerLook, money, walkouts, dayTime, closed, cashFlash, clock
+	var evening f32 = fmin(dayTime/240.0, 1.0)
+	gl.ClearColor(0.5-evening*0.3, 0.35-evening*0.2, 0.3, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+	gl.Color3f(0.55-evening*0.25, 0.4-evening*0.2, 0.32-evening*0.1)
+	rectangle(0.0, 120.0, 800.0, 480.0)
+	gl.Color3f(0.3, 0.2, 0.14)
+	rectangle(0.0, 0.0, 800.0, 120.0)
+	gl.Color3f(0.36, 0.25, 0.17)
+	for k := 0; k < 16; k++ {
+		rectangle(i32.f32(k)*50.0, 0.0, 2.0, 120.0)
+	}
+	gl.Color3f(0.9, 0.75, 0.3)
+	rectangle(20.0, 470.0, 150.0, 90.0)
+	gl.Color3f(0.25, 0.15, 0.4)
+	rectangle(28.0, 478.0, 134.0, 74.0)
+	gl.Color3f(0.95, 0.85, 0.2)
+	ellipse(95.0, 515.0, 24.0, 24.0)
+	gl.Color3f(0.25, 0.15, 0.4)
+	ellipse(95.0, 515.0, 10.0, 10.0)
+	gl.Color3f(0.25, 0.17, 0.1)
+	rectangle(220.0, 470.0, 570.0, 12.0)
+	for i := 0; i < 8; i++ {
+		gl.Color3f(0.6, 0.6, 0.6)
+		rectangle(guitarX(i)-2.0, 460.0, 4.0, 14.0)
+		if guitarOnWall[i] {
+			guitarDraw(i, guitarX(i), 330.0, 1.1)
+		}
+	}
+	gl.Color3f(0.45, 0.3, 0.18)
+	rectangle(0.0, 120.0, 190.0, 90.0)
+	gl.Color3f(0.35, 0.22, 0.12)
+	rectangle(0.0, 200.0, 195.0, 14.0)
+	gl.Color3f(0.2, 0.55, 0.25)
+	rectangle(140.0, 214.0, 40.0, 26.0)
+	if cashFlash > 0.0 {
+		gl.Color4f(1.0, 0.95, 0.3, cashFlash)
+		ellipse(160.0, 250.0, 40.0*(1.6-cashFlash), 40.0*(1.6-cashFlash))
+	}
+	if customerHere {
+		var bob f32 = f32.sin(clock*3.0) * 2.0
+		gl.Color3f(0.3+customerLook*0.6, 0.3, 0.8-customerLook*0.5)
+		rectangle(40.0, 214.0+bob, 50.0, 80.0)
+		gl.Color3f(0.95, 0.8, 0.65)
+		ellipse(65.0, 315.0+bob, 20.0, 22.0)
+		gl.Color3f(0.2+customerLook*0.5, 0.12, 0.05)
+		ellipse(65.0, 330.0+bob, 21.0, 10.0)
+		var mood f32 = customerPatience / customerWait
+		gl.Color3f(0.1, 0.1, 0.1)
+		ellipse(58.0, 318.0+bob, 2.5, 2.5)
+		ellipse(72.0, 318.0+bob, 2.5, 2.5)
+		gl.Begin(gl.LINE_STRIP)
+		gl.Vertex2f(57.0, 305.0+bob+mood*2.0)
+		gl.Vertex2f(65.0, 305.0+bob-mood*4.0+2.0)
+		gl.Vertex2f(73.0, 305.0+bob+mood*2.0)
+		gl.End()
+		gl.Color3f(1.0, 1.0, 1.0)
+		ellipse(115.0, 395.0, 55.0, 45.0)
+		gl.Begin(gl.TRIANGLES)
+		gl.Vertex2f(80.0, 365.0)
+		gl.Vertex2f(100.0, 360.0)
+		gl.Vertex2f(75.0, 335.0)
+		gl.End()
+		guitarDraw(customerWants, 115.0, 372.0, 0.45)
+		gl.Color3f(0.2, 0.2, 0.2)
+		rectangle(30.0, 440.0, 100.0, 10.0)
+		gl.Color3f(1.0-mood, mood, 0.2)
+		rectangle(30.0, 440.0, 100.0*fmax(mood, 0.0), 10.0)
+	}
+	var stride f32 = f32.sin(clock*12.0) * 6.0
+	gl.Color3f(0.15, 0.15, 0.3)
+	rectangle(workerX-14.0, 120.0, 10.0, 50.0+stride)
+	rectangle(workerX+4.0, 120.0, 10.0, 50.0-stride)
+	gl.Color3f(0.8, 0.15, 0.15)
+	rectangle(workerX-18.0, 165.0, 36.0, 60.0)
+	gl.Color3f(0.95, 0.8, 0.65)
+	ellipse(workerX, 245.0, 17.0, 19.0)
+	gl.Color3f(0.1, 0.1, 0.1)
+	ellipse(workerX, 258.0, 18.0, 8.0)
+	if carrying >= 0 {
+		guitarDraw(carrying, workerX+22.0, 180.0, 0.7)
+	}
+	for k := 0; k < 3; k++ {
+		if k < walkouts {
+			gl.Color3f(0.9, 0.15, 0.15)
+		} else {
+			gl.Color3f(0.3, 0.25, 0.25)
+		}
+		ellipse(740.0+i32.f32(k)*20.0, 580.0, 7.0, 7.0)
+	}
+	var coins i32 = money / 300
+	if coins > 30 {
+		coins = 30
+	}
+	gl.Color3f(1.0, 0.85, 0.2)
+	for k := 0; k < coins; k++ {
+		ellipse(230.0+i32.f32(k%15)*16.0, 572.0+i32.f32(k/15)*12.0, 6.0, 4.0)
+	}
+	if closed {
+		gl.Color4f(0.0, 0.0, 0.0, 0.6)
+		rectangle(0.0, 0.0, 800.0, 600.0)
+	}
+}
+
+func main() {
+	global closed, restartAsked, clock
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Guitar Store")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	storeOpen()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = fmin(now-lastTime, 0.05)
+		lastTime = now
+		clock = clock + delta
+		if restartAsked {
+			restartAsked = false
+			if closed {
+				storeOpen()
+			}
+		}
+		if closed == false {
+			worldStep(delta)
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		sceneDraw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

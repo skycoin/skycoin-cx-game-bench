@@ -95,7 +95,7 @@ func duckHit(reason str) {
 }
 
 func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
-	global duckColumn, duckRow, duckX, cellSize, hopTime, crossings, pace
+	global duckRow, duckX, cellSize, hopTime, crossings, pace
 	if action == 1 {
 		if key == 265 && duckRow < 11 {
 			duckRow = duckRow + 1
@@ -123,7 +123,7 @@ func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
 }
 
 func worldStep(delta f32) {
-	global carX, carWidth, laneSpeed, logX, logWidth, duckRow, duckX, pace, hopTime, flashTime, cellSize
+	global carX, carWidth, laneSpeed, logX, logWidth, duckRow, duckX, pace, hopTime, flashTime
 	for lane := 0; lane < 4; lane++ {
 		for k := 0; k < 3; k++ {
 			var i i32 = lane*3 + k

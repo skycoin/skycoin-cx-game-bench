@@ -120,7 +120,7 @@ func lifeLose(reason str) {
 }
 
 func worldStep(delta f32) {
-	global subX, subY, speedX, speedY, oxygen, carried, rescued, hurtTime, gameOver, keyLeft, keyRight, keyUp, keyDown, diverX, diverY, diverWaiting, jellyX, jellyY, jellyPhase, surfaceY, clock
+	global subX, subY, speedX, speedY, oxygen, carried, rescued, hurtTime, keyLeft, keyRight, keyUp, keyDown, diverX, diverY, diverWaiting, jellyX, jellyY, jellyPhase, surfaceY
 	var push f32 = 420.0
 	if keyLeft {
 		speedX = speedX - push*delta
@@ -209,7 +209,7 @@ func rectangle(left f32, bottom f32, width f32, height f32) {
 }
 
 func sceneDraw() {
-	global subX, subY, oxygen, carried, rescued, lives, hurtTime, gameOver, diverX, diverY, diverWaiting, jellyX, jellyY, jellyPhase, rockX, rockHeight, surfaceY, clock
+	global subX, subY, oxygen, carried, lives, hurtTime, gameOver, diverX, diverY, diverWaiting, jellyX, jellyY, jellyPhase, rockX, rockHeight, surfaceY, clock
 	gl.ClearColor(0.0, 0.03, 0.1, 1.0)
 	gl.Clear(gl.COLOR_BUFFER_BIT)
 	gl.Begin(gl.QUADS)

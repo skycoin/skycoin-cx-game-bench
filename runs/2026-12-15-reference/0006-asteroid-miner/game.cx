@@ -1,0 +1,406 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+// Asteroid miner: left and right turn, up thrusts, space shoots. Big rocks
+// break into smaller ones, the smallest drop ore to fly into. A big rock
+// that hits the ship takes a shield. Enter starts a new shift.
+
+var shipX f32
+var shipY f32
+var shipAngle f32
+var shipSpeedX f32
+var shipSpeedY f32
+var shields i32
+var hurtTime f32
+var ore i32
+var wave i32
+var over bool
+var leftHeld bool
+var rightHeld bool
+var thrustHeld bool
+var fireAsked bool
+var restartAsked bool
+var shotX [16]f32
+var shotY [16]f32
+var shotSpeedX [16]f32
+var shotSpeedY [16]f32
+var shotLife [16]f32
+var rockX [40]f32
+var rockY [40]f32
+var rockSpeedX [40]f32
+var rockSpeedY [40]f32
+var rockSize [40]i32
+var rockSpin [40]f32
+var oreX [40]f32
+var oreY [40]f32
+var oreLife [40]f32
+var starX [60]f32
+var starY [60]f32
+var clock f32
+
+func fmin(a f32, b f32) (r f32) {
+	r = a
+	if b < a {
+		r = b
+	}
+}
+
+func wrap(v f32, size f32) (r f32) {
+	r = v
+	if r < 0.0 {
+		r = r + size
+	}
+	if r > size {
+		r = r - size
+	}
+}
+
+func rockRadius(size i32) (r f32) {
+	r = 12.0 * i32.f32(size)
+	if size == 3 {
+		r = 42.0
+	}
+}
+
+func rockAdd(x f32, y f32, size i32) {
+	global rockX, rockY, rockSpeedX, rockSpeedY, rockSize, rockSpin
+	var placed bool = false
+	for i := 0; i < 40; i++ {
+		if placed == false && rockSize[i] == 0 {
+			placed = true
+			var angle f32 = i32.f32(i32.rand(0, 628)) / 100.0
+			var speed f32 = 30.0 + i32.f32(i32.rand(0, 50)) + i32.f32(3-size)*25.0
+			rockX[i] = x
+			rockY[i] = y
+			rockSpeedX[i] = f32.cos(angle) * speed
+			rockSpeedY[i] = f32.sin(angle) * speed
+			rockSize[i] = size
+			rockSpin[i] = angle
+		}
+	}
+}
+
+func waveStart() {
+	global wave
+	wave = wave + 1
+	for k := 0; k < 3+wave; k++ {
+		var x f32 = i32.f32(i32.rand(0, 800))
+		if x > 250.0 && x < 550.0 {
+			x = x + 300.0
+		}
+		rockAdd(x, i32.f32(i32.rand(0, 600)), 3)
+	}
+	string.PrintLine(string.Concatenation("Wave ", i32.str(wave)))
+}
+
+func shiftStart() {
+	global shipX, shipY, shipAngle, shipSpeedX, shipSpeedY, shields, ore, wave, over, rockSize, shotLife, oreLife, starX, starY
+	shipX = 400.0
+	shipY = 300.0
+	shipAngle = 90.0
+	shipSpeedX = 0.0
+	shipSpeedY = 0.0
+	shields = 3
+	ore = 0
+	wave = 0
+	over = false
+	for i := 0; i < 40; i++ {
+		rockSize[i] = 0
+		oreLife[i] = 0.0
+	}
+	for i := 0; i < 16; i++ {
+		shotLife[i] = 0.0
+	}
+	for i := 0; i < 60; i++ {
+		starX[i] = i32.f32(i32.rand(0, 800))
+		starY[i] = i32.f32(i32.rand(0, 600))
+	}
+	string.PrintLine("Asteroid miner: left and right turn, up thrusts, space fires. Collect the shiny ore.")
+	waveStart()
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global leftHeld, rightHeld, thrustHeld, fireAsked, restartAsked
+	var down bool = action != 0
+	if key == 263 {
+		leftHeld = down
+	}
+	if key == 262 {
+		rightHeld = down
+	}
+	if key == 265 {
+		thrustHeld = down
+	}
+	if key == 32 && action == 1 {
+		fireAsked = true
+	}
+	if key == 257 && action == 1 {
+		restartAsked = true
+	}
+}
+
+func shotFire() {
+	global shipX, shipY, shipAngle, shotX, shotY, shotSpeedX, shotSpeedY, shotLife
+	var fired bool = false
+	var radians f32 = shipAngle * 0.0174533
+	for i := 0; i < 16; i++ {
+		if fired == false && shotLife[i] <= 0.0 {
+			fired = true
+			shotX[i] = shipX + f32.cos(radians)*16.0
+			shotY[i] = shipY + f32.sin(radians)*16.0
+			shotSpeedX[i] = f32.cos(radians) * 480.0
+			shotSpeedY[i] = f32.sin(radians) * 480.0
+			shotLife[i] = 1.0
+		}
+	}
+}
+
+func rockBreak(i i32) {
+	global rockX, rockY, rockSize, oreX, oreY, oreLife
+	var size i32 = rockSize[i]
+	rockSize[i] = 0
+	if size > 1 {
+		rockAdd(rockX[i], rockY[i], size-1)
+		rockAdd(rockX[i], rockY[i], size-1)
+	} else {
+		var dropped bool = false
+		for k := 0; k < 40; k++ {
+			if dropped == false && oreLife[k] <= 0.0 {
+				dropped = true
+				oreX[k] = rockX[i]
+				oreY[k] = rockY[i]
+				oreLife[k] = 10.0
+			}
+		}
+	}
+}
+
+func worldStep(delta f32) {
+	global shipX, shipY, shipAngle, shipSpeedX, shipSpeedY, shields, hurtTime, ore, over, leftHeld, rightHeld, thrustHeld, fireAsked, shotX, shotY, shotSpeedX, shotSpeedY, shotLife, rockX, rockY, rockSpeedX, rockSpeedY, rockSize, rockSpin, oreX, oreY, oreLife
+	if leftHeld {
+		shipAngle = shipAngle + 200.0*delta
+	}
+	if rightHeld {
+		shipAngle = shipAngle - 200.0*delta
+	}
+	var radians f32 = shipAngle * 0.0174533
+	if thrustHeld {
+		shipSpeedX = shipSpeedX + f32.cos(radians)*260.0*delta
+		shipSpeedY = shipSpeedY + f32.sin(radians)*260.0*delta
+	}
+	shipSpeedX = shipSpeedX * (1.0 - 0.3*delta)
+	shipSpeedY = shipSpeedY * (1.0 - 0.3*delta)
+	shipX = wrap(shipX+shipSpeedX*delta, 800.0)
+	shipY = wrap(shipY+shipSpeedY*delta, 600.0)
+	if fireAsked {
+		fireAsked = false
+		shotFire()
+	}
+	for i := 0; i < 16; i++ {
+		if shotLife[i] > 0.0 {
+			shotLife[i] = shotLife[i] - delta
+			shotX[i] = wrap(shotX[i]+shotSpeedX[i]*delta, 800.0)
+			shotY[i] = wrap(shotY[i]+shotSpeedY[i]*delta, 600.0)
+			for r := 0; r < 40; r++ {
+				if shotLife[i] > 0.0 && rockSize[r] > 0 {
+					var dx f32 = shotX[i] - rockX[r]
+					var dy f32 = shotY[i] - rockY[r]
+					var radius f32 = rockRadius(rockSize[r])
+					if dx*dx+dy*dy < radius*radius {
+						shotLife[i] = 0.0
+						rockBreak(r)
+					}
+				}
+			}
+		}
+	}
+	var rocksLeft i32 = 0
+	for r := 0; r < 40; r++ {
+		if rockSize[r] > 0 {
+			rocksLeft++
+			rockX[r] = wrap(rockX[r]+rockSpeedX[r]*delta, 800.0)
+			rockY[r] = wrap(rockY[r]+rockSpeedY[r]*delta, 600.0)
+			rockSpin[r] = rockSpin[r] + delta*0.5
+			var dx f32 = shipX - rockX[r]
+			var dy f32 = shipY - rockY[r]
+			var radius f32 = rockRadius(rockSize[r]) + 10.0
+			if hurtTime <= 0.0 && rockSize[r] >= 2 && dx*dx+dy*dy < radius*radius {
+				shields = shields - 1
+				hurtTime = 2.0
+				shipSpeedX = dx * 3.0
+				shipSpeedY = dy * 3.0
+				string.PrintLine(string.Concatenation("Crunch! Shields left: ", i32.str(shields)))
+				if shields <= 0 {
+					over = true
+					string.PrintLine(string.Concatenation(string.Concatenation("The ship is wrecked. Ore mined: ", i32.str(ore)), ". Press enter for a new shift."))
+				}
+			}
+		}
+	}
+	for k := 0; k < 40; k++ {
+		if oreLife[k] > 0.0 {
+			oreLife[k] = oreLife[k] - delta
+			var dx f32 = shipX - oreX[k]
+			var dy f32 = shipY - oreY[k]
+			if dx*dx+dy*dy < 500.0 {
+				oreLife[k] = 0.0
+				ore = ore + 1
+				string.PrintLine(string.Concatenation("Ore collected: ", i32.str(ore)))
+			}
+		}
+	}
+	if hurtTime > 0.0 {
+		hurtTime = hurtTime - delta
+	}
+	if rocksLeft == 0 && over == false {
+		waveStart()
+	}
+}
+
+func rockDraw(x f32, y f32, radius f32, spin f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Color3f(0.45, 0.4, 0.38)
+	gl.Vertex2f(x, y)
+	for k := 0; k <= 9; k++ {
+		var angle f32 = i32.f32(k)*0.6981 + spin
+		var bump f32 = 0.8 + 0.2*f32.sin(i32.f32(k*7%9)+radius)
+		gl.Color3f(0.3, 0.27, 0.26)
+		gl.Vertex2f(x+f32.cos(angle)*radius*bump, y+f32.sin(angle)*radius*bump)
+	}
+	gl.End()
+}
+
+func sceneDraw() {
+	global shipX, shipY, shipAngle, shields, hurtTime, ore, over, thrustHeld, shotX, shotY, shotLife, rockX, rockY, rockSize, rockSpin, oreX, oreY, oreLife, starX, starY, clock
+	gl.ClearColor(0.0, 0.0, 0.03, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+	gl.Begin(gl.POINTS)
+	for i := 0; i < 60; i++ {
+		var twinkle f32 = 0.5 + 0.5*f32.sin(clock*2.0+i32.f32(i))
+		gl.Color3f(twinkle, twinkle, 0.9)
+		gl.Vertex2f(starX[i], starY[i])
+	}
+	gl.End()
+	for r := 0; r < 40; r++ {
+		if rockSize[r] > 0 {
+			rockDraw(rockX[r], rockY[r], rockRadius(rockSize[r]), rockSpin[r])
+		}
+	}
+	for k := 0; k < 40; k++ {
+		if oreLife[k] > 0.0 {
+			var shine f32 = 0.6 + 0.4*f32.sin(clock*8.0+i32.f32(k))
+			gl.Color3f(0.3*shine, 0.9*shine, 1.0)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(oreX[k], oreY[k]-8.0)
+			gl.Vertex2f(oreX[k]+6.0, oreY[k])
+			gl.Vertex2f(oreX[k], oreY[k]+8.0)
+			gl.Vertex2f(oreX[k]-6.0, oreY[k])
+			gl.End()
+		}
+	}
+	gl.Color3f(1.0, 0.9, 0.4)
+	gl.Begin(gl.LINES)
+	for i := 0; i < 16; i++ {
+		if shotLife[i] > 0.0 {
+			gl.Vertex2f(shotX[i]-2.0, shotY[i])
+			gl.Vertex2f(shotX[i]+2.0, shotY[i])
+			gl.Vertex2f(shotX[i], shotY[i]-2.0)
+			gl.Vertex2f(shotX[i], shotY[i]+2.0)
+		}
+	}
+	gl.End()
+	if over == false && (hurtTime <= 0.0 || f32.sin(clock*30.0) > 0.0) {
+		gl.PushMatrix()
+		gl.Translatef(shipX, shipY, 0.0)
+		gl.Rotatef(shipAngle, 0.0, 0.0, 1.0)
+		if thrustHeld {
+			gl.Color3f(1.0, 0.5+0.3*f32.sin(clock*40.0), 0.1)
+			gl.Begin(gl.TRIANGLES)
+			gl.Vertex2f(-10.0, 6.0)
+			gl.Vertex2f(-10.0, -6.0)
+			gl.Vertex2f(-24.0, 0.0)
+			gl.End()
+		}
+		gl.Color3f(0.85, 0.85, 0.9)
+		gl.Begin(gl.TRIANGLES)
+		gl.Vertex2f(16.0, 0.0)
+		gl.Vertex2f(-12.0, 11.0)
+		gl.Vertex2f(-12.0, -11.0)
+		gl.End()
+		gl.Color3f(0.2, 0.6, 1.0)
+		gl.Begin(gl.TRIANGLES)
+		gl.Vertex2f(8.0, 0.0)
+		gl.Vertex2f(-2.0, 4.0)
+		gl.Vertex2f(-2.0, -4.0)
+		gl.End()
+		gl.PopMatrix()
+	}
+	for k := 0; k < 3; k++ {
+		if k < shields {
+			gl.Color3f(0.3, 0.7, 1.0)
+		} else {
+			gl.Color3f(0.2, 0.2, 0.3)
+		}
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(20.0+i32.f32(k)*26.0, 570.0)
+		gl.Vertex2f(40.0+i32.f32(k)*26.0, 570.0)
+		gl.Vertex2f(40.0+i32.f32(k)*26.0, 585.0)
+		gl.Vertex2f(20.0+i32.f32(k)*26.0, 585.0)
+		gl.End()
+	}
+	var shown i32 = ore
+	if shown > 40 {
+		shown = 40
+	}
+	gl.Color3f(0.3, 0.9, 1.0)
+	gl.Begin(gl.QUADS)
+	for k := 0; k < shown; k++ {
+		var x f32 = 780.0 - i32.f32(k)*10.0
+		gl.Vertex2f(x, 572.0)
+		gl.Vertex2f(x+6.0, 572.0)
+		gl.Vertex2f(x+6.0, 586.0)
+		gl.Vertex2f(x, 586.0)
+	}
+	gl.End()
+}
+
+func main() {
+	global over, restartAsked, clock
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Asteroid Miner")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	shiftStart()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = fmin(now-lastTime, 0.05)
+		lastTime = now
+		clock = clock + delta
+		if restartAsked {
+			restartAsked = false
+			if over {
+				shiftStart()
+			}
+		}
+		if over == false {
+			worldStep(delta)
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		sceneDraw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}
