@@ -1,0 +1,1 @@
+Make an asteroid mining game. You fly a small mining ship that turns with the left and right arrows and thrusts with up, drifting in space. Shoot rocks with space to break them into smaller rocks, and the smallest pieces drop shiny ore you can fly into to collect. Bumping into a big rock costs you a shield.

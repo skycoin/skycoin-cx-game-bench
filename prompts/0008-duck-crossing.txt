@@ -1,0 +1,1 @@
+Make a game where a mother duck has to cross a busy road and then a river to reach her pond. Cars and trucks drive across the road at different speeds and logs float down the river. Hop one step at a time with the arrow keys. Getting hit sends the duck back to the start, and every crossing makes the traffic faster.

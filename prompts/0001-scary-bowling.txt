@@ -1,0 +1,1 @@
+Make a scary bowling alley game. It is midnight and the alley is abandoned. The lane lights flicker, the pins are little skeletons, and something crawls along the gutter. Aim the ball left and right with the arrow keys, hold space to build power and let go to bowl. Knock down as many pins as you can in ten frames and keep the score.

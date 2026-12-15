@@ -1,0 +1,1 @@
+Make a little submarine rescue game. Steer a yellow submarine through a dark sea cave with the arrow keys. Divers are stuck on the rocks and you pick them up by touching them, then bring them back up to the boat on the surface. Your oxygen runs down while you are underwater, so do not stay down too long. Watch out for the jellyfish.

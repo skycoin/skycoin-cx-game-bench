@@ -1,0 +1,1 @@
+Make a neon snake game. The snake glows on a dark grid and leaves a fading trail of light. Steer with the arrow keys and eat the pulsing orbs to grow longer. The snake speeds up a little with every orb. Hitting a wall or your own tail ends the run, and pressing enter starts a new one.
