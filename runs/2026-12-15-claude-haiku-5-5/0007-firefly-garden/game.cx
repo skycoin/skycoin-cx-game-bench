@@ -1,0 +1,208 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var mouseX f32 = 400.0
+var mouseY f32 = 300.0
+var clickPending bool
+var catches i32 = 0
+var gameState i32 = 0
+var fbx [12]f32
+var fby [12]f32
+
+func mouseMoved(window i32, x f64, y f64) {
+	global mouseX, mouseY
+	mouseX = f64.f32(x)
+	mouseY = 600.0 - f64.f32(y)
+}
+
+func mouseClicked(window i32, button i32, action i32, mods i32) {
+	global clickPending
+	if button == 0 && action == 1 {
+		clickPending = true
+	}
+}
+
+func placeFirefly(i i32) {
+	global fbx, fby
+	fbx[i] = i32.f32(i32.rand(60, 740))
+	fby[i] = i32.f32(i32.rand(170, 460))
+}
+
+func fireflyX(i i32, now f32) (x f32) {
+	global fbx
+	x = fbx[i] + 25.0*f32.sin(now*0.4 + i32.f32(i)*2.1)
+}
+
+func fireflyY(i i32, now f32) (y f32) {
+	global fby
+	y = fby[i] + 20.0*f32.cos(now*0.3 + i32.f32(i)*1.7)
+}
+
+func drawRect(x0 f32, y0 f32, x1 f32, y1 f32, red f32, green f32, blue f32, alpha f32) {
+	gl.Color4f(red, green, blue, alpha)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x0, y0)
+	gl.Vertex2f(x1, y0)
+	gl.Vertex2f(x1, y1)
+	gl.Vertex2f(x0, y1)
+	gl.End()
+}
+
+func drawCircle(cx f32, cy f32, r f32, red f32, green f32, blue f32, alpha f32) {
+	gl.Color4f(red, green, blue, alpha)
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for s := 0; s <= 24; s++ {
+		var a f32 = i32.f32(s) * 0.2617994
+		gl.Vertex2f(cx + r*f32.cos(a), cy + r*f32.sin(a))
+	}
+	gl.End()
+}
+
+func drawFlower(x f32, h f32, r f32, g f32, b f32) {
+	drawRect(x - 1.5, 90.0, x + 1.5, 90.0 + h, 0.15, 0.45, 0.2, 1.0)
+	drawCircle(x, 90.0 + h, 9.0, r, g, b, 0.9)
+	drawCircle(x, 90.0 + h, 3.5, 1.0, 0.95, 0.6, 1.0)
+}
+
+func drawFireflies(now f32) {
+	for i := 0; i < 12; i++ {
+		var x f32 = fireflyX(i, now)
+		var y f32 = fireflyY(i, now)
+		var b f32 = f32.sin(now*1.6 + i32.f32(i)*1.3)
+		var inten f32 = (b + 1.0) / 2.0
+		drawCircle(x, y, 6.0 + 14.0*inten, 1.0, 0.9, 0.35, 0.05 + 0.25*inten)
+		drawCircle(x, y, 3.5, 1.0, 1.0, 0.85, 0.3 + 0.7*inten)
+	}
+}
+
+func tryCatch(now f32) {
+	global catches, gameState, mouseX, mouseY
+	for i := 0; i < 12; i++ {
+		var b f32 = f32.sin(now*1.6 + i32.f32(i)*1.3)
+		var dx f32 = mouseX - fireflyX(i, now)
+		var dy f32 = mouseY - fireflyY(i, now)
+		if b > 0.2 && dx*dx + dy*dy < 1600.0 {
+			catches++
+			placeFirefly(i)
+			if catches >= 20 {
+				gameState = 1
+				string.PrintLine("You caught 20 fireflies! The jar glows gold. You win!")
+			} else {
+				string.PrintLine(string.Concatenation("Fireflies caught: ", string.Concatenation(i32.str(catches), " of 20")))
+			}
+			break
+		}
+	}
+}
+
+func drawScene(now f32) {
+	global catches, gameState, mouseX, mouseY
+	gl.ClearColor(0.02, 0.03, 0.12, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+
+	// stars
+	for s := 0; s < 40; s++ {
+		var sx f32 = i32.f32((s*97)%800)
+		var sy f32 = i32.f32(260 + (s*53)%300)
+		var tw f32 = 0.4 + 0.4*f32.sin(now*2.0 + i32.f32(s))
+		drawCircle(sx, sy, 1.6, 0.9, 0.95, 1.0, tw)
+	}
+
+	// moon, sinking over 100 seconds
+	var prog f32 = now / 100.0
+	if prog > 1.0 {
+		prog = 1.0
+	}
+	var moonY f32 = 520.0 - 440.0*prog
+	drawCircle(690.0, moonY, 70.0, 0.9, 0.9, 0.6, 0.08)
+	drawCircle(690.0, moonY, 46.0, 0.95, 0.95, 0.7, 0.18)
+	drawCircle(690.0, moonY, 32.0, 1.0, 0.98, 0.85, 1.0)
+
+	// ground and flowers
+	drawRect(0.0, 0.0, 800.0, 90.0, 0.04, 0.14, 0.07, 1.0)
+	for f := 0; f < 10; f++ {
+		var fx f32 = i32.f32(f)*80.0 + 40.0
+		var fh f32 = 25.0 + i32.f32((f*37)%5)*12.0
+		if f%3 == 0 {
+			drawFlower(fx, fh, 1.0, 0.5, 0.7)
+		} else if f%3 == 1 {
+			drawFlower(fx, fh, 0.7, 0.5, 1.0)
+		} else {
+			drawFlower(fx, fh, 0.5, 0.75, 1.0)
+		}
+	}
+
+	drawFireflies(now)
+
+	// the glass jar, following the mouse, glowing with each catch
+	var glow f32 = i32.f32(catches) / 20.0
+	var lvl f32 = 0.15 + 0.85*glow
+	drawCircle(mouseX, mouseY, 40.0 + 30.0*glow, 1.0, 0.9, 0.5, 0.08*lvl)
+	drawCircle(mouseX, mouseY, 30.0, 0.8, 0.9, 1.0, 0.22)
+	drawCircle(mouseX, mouseY, 16.0, 1.0, 0.95, 0.6, 0.25 + 0.7*glow)
+	drawRect(mouseX - 16.0, mouseY + 26.0, mouseX + 16.0, mouseY + 32.0, 0.6, 0.6, 0.65, 0.9)
+	gl.Color4f(0.9, 0.95, 1.0, 0.7)
+	gl.Begin(gl.LINE_STRIP)
+	for s := 0; s <= 24; s++ {
+		var a f32 = i32.f32(s) * 0.2617994
+		gl.Vertex2f(mouseX + 30.0*f32.cos(a), mouseY + 30.0*f32.sin(a))
+	}
+	gl.End()
+
+	// bars: catches (left) and time until the moon sets (right)
+	drawRect(20.0, 556.0, 420.0, 568.0, 0.1, 0.1, 0.2, 0.8)
+	drawRect(20.0, 556.0, 20.0 + 400.0*glow, 568.0, 1.0, 0.85, 0.3, 0.95)
+	var timeLeft f32 = 1.0 - prog
+	drawRect(440.0, 556.0, 780.0, 568.0, 0.1, 0.1, 0.2, 0.8)
+	drawRect(440.0, 556.0, 440.0 + 340.0*timeLeft, 568.0, 0.5, 0.8, 1.0, 0.9)
+
+	// end overlays
+	if gameState == 1 {
+		drawRect(0.0, 0.0, 800.0, 600.0, 1.0, 0.8, 0.2, 0.25)
+	} else if gameState == 2 {
+		drawRect(0.0, 0.0, 800.0, 600.0, 0.0, 0.0, 0.05, 0.6)
+	}
+}
+
+func main() {
+	global clickPending, gameState
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Firefly Jar")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetMouseButtonCallback(window, mouseClicked)
+	glfw.SetCursorPosCallback(window, mouseMoved)
+	for i := 0; i < 12; i++ {
+		placeFirefly(i)
+	}
+	string.PrintLine("Firefly Jar: move the mouse to steer the glass jar. Click a firefly while it glows. Catch 20 before the moon sets.")
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		if clickPending {
+			clickPending = false
+			if gameState == 0 {
+				tryCatch(now)
+			}
+		}
+		if gameState == 0 && now >= 100.0 {
+			gameState = 2
+			string.PrintLine("The moon has set and the garden is dark. Reload the page to play again.")
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		drawScene(now)
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

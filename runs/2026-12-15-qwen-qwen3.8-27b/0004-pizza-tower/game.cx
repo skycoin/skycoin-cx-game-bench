@@ -1,0 +1,445 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var state i32 = 0
+var count i32 = 1
+var towerX [20]f32
+var towerW [20]f32
+var newBoxX f32 = 400.0
+var newBoxW f32 = 200.0
+var sliding bool = true
+var falling bool = false
+var fallY f32 = 150.0
+var fallVy f32 = 0.0
+var slideDir i32 = 1
+var speed f32 = 220.0
+var cameraY f32 = 0.0
+var flash f32 = 0.0
+var score i32 = 0
+var spaceQueued bool = false
+var pieceUsed [8]bool
+var pieceX [8]f32
+var pieceY [8]f32
+var pieceW [8]f32
+var pieceVy [8]f32
+var pieceAng [8]f32
+var pieceSpin [8]f32
+var starsX [60]f32
+var starsY [60]f32
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global spaceQueued
+	if key == 32 && action == 1 {
+		spaceQueued = true
+	}
+}
+
+func initGame() {
+	global state, count, towerX, towerW, newBoxX, newBoxW, sliding, falling, fallY, fallVy, slideDir, speed, cameraY, flash, score, spaceQueued, pieceUsed
+	state = 1
+	count = 1
+	towerX[0] = 400.0
+	towerW[0] = 300.0
+	newBoxX = 400.0
+	newBoxW = 200.0
+	sliding = true
+	falling = false
+	fallY = 150.0
+	fallVy = 0.0
+	slideDir = i32.rand(0, 2) * 2 - 1
+	speed = 220.0
+	cameraY = 0.0
+	flash = 0.0
+	score = 0
+	spaceQueued = false
+	for i := 0; i < 8; i++ {
+		pieceUsed[i] = false
+	}
+}
+
+func boxStatus() (s str) {
+	global count, score
+	s = string.Concatenation("Boxes: ", i32.str(count - 1))
+	s = string.Concatenation(s, "   Score: ")
+	s = string.Concatenation(s, i32.str(score))
+}
+
+func spawnPiece(x0 f32, x1 f32, topY f32) {
+	global pieceUsed, pieceX, pieceY, pieceW, pieceVy, pieceAng, pieceSpin
+	for i := 0; i < 8; i++ {
+		if !pieceUsed[i] {
+			pieceUsed[i] = true
+			pieceX[i] = (x0 + x1) / 2.0
+			pieceY[i] = topY
+			pieceW[i] = x1 - x0
+			pieceVy[i] = 200.0
+			pieceAng[i] = 0.0
+			pieceSpin[i] = (i32.f32(i) - 3.0) * 80.0
+			break
+		}
+	}
+}
+
+func landBox() {
+	global count, towerX, towerW, newBoxX, newBoxW, sliding, falling, fallY, fallVy, slideDir, speed, flash, score, state
+	var topY f32 = i32.f32(count) * 50.0
+	var topX f32 = towerX[count - 1]
+	var topW f32 = towerW[count - 1]
+	var offset f32 = newBoxX - topX
+	var perfect bool = false
+	var missed bool = false
+	var left f32 = newBoxX - newBoxW / 2.0
+	var right f32 = newBoxX + newBoxW / 2.0
+	if f32.abs(offset) <= 6.0 {
+		perfect = true
+		towerX[count] = topX
+		towerW[count] = topW
+	} else {
+		var oLeft f32 = left
+		var tLeft f32 = topX - topW / 2.0
+		if tLeft > oLeft {
+			oLeft = tLeft
+		}
+		var oRight f32 = right
+		var tRight f32 = topX + topW / 2.0
+		if tRight < oRight {
+			oRight = tRight
+		}
+		var overlap f32 = oRight - oLeft
+		if overlap < 10.0 {
+			missed = true
+			spawnPiece(left, right, topY)
+		} else {
+			towerX[count] = (oLeft + oRight) / 2.0
+			towerW[count] = overlap
+			if offset > 0.0 {
+				spawnPiece(oRight, right, topY)
+			} else {
+				spawnPiece(left, oLeft, topY)
+			}
+		}
+	}
+	if missed {
+		state = 2
+		falling = false
+		sliding = false
+		string.PrintLine(string.Concatenation("The box missed! Score: ", i32.str(score)))
+		string.PrintLine("Press SPACE to try again.")
+	} else {
+		count = count + 1
+		falling = false
+		sliding = false
+		if perfect {
+			flash = 1.0
+			score = score + 10
+		} else {
+			score = score + 1
+		}
+		if count >= 13 {
+			state = 3
+			flash = 1.0
+			string.PrintLine(string.Concatenation("PIZZA DELIVERED! Score: ", i32.str(score)))
+			string.PrintLine("Press SPACE to play again.")
+		} else {
+			if perfect {
+				string.PrintLine(string.Concatenation(boxStatus(), "   PERFECT +10"))
+			} else {
+				string.PrintLine(boxStatus())
+			}
+		}
+		if state == 1 {
+			newBoxW = towerW[count - 1]
+			newBoxX = 400.0
+			sliding = true
+			falling = false
+			fallY = i32.f32(count) * 50.0 + 100.0
+			fallVy = 0.0
+			speed = 220.0 + i32.f32(count) * 12.0
+			if speed > 520.0 {
+				speed = 520.0
+			}
+			slideDir = -slideDir
+		}
+	}
+}
+
+func drawPizzaBox(x f32, bottomY f32, w f32) {
+	gl.Color3f(0.96, 0.88, 0.72)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x - w / 2.0, bottomY)
+	gl.Vertex2f(x + w / 2.0, bottomY)
+	gl.Vertex2f(x + w / 2.0, bottomY + 50.0)
+	gl.Vertex2f(x - w / 2.0, bottomY + 50.0)
+	gl.End()
+	gl.Color3f(0.80, 0.15, 0.12)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x - w / 2.0, bottomY + 7.0)
+	gl.Vertex2f(x + w / 2.0, bottomY + 7.0)
+	gl.Vertex2f(x + w / 2.0, bottomY + 15.0)
+	gl.Vertex2f(x - w / 2.0, bottomY + 15.0)
+	gl.End()
+	var r f32 = w * 0.16
+	if r > 15.0 {
+		r = 15.0
+	}
+	var cy f32 = bottomY + 32.0
+	gl.Color3f(0.88, 0.52, 0.18)
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(x, cy)
+	for k := 0; k <= 12; k++ {
+		var a f32 = i32.f32(k) / 12.0 * 6.283185
+		gl.Vertex2f(x + f32.cos(a) * r, cy + f32.sin(a) * r)
+	}
+	gl.End()
+	gl.Color3f(0.98, 0.79, 0.32)
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(x, cy)
+	for k := 0; k <= 12; k++ {
+		var a f32 = i32.f32(k) / 12.0 * 6.283185
+		gl.Vertex2f(x + f32.cos(a) * r * 0.70, cy + f32.sin(a) * r * 0.70)
+	}
+	gl.End()
+	gl.Color3f(0.70, 0.12, 0.09)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x + r * 0.25, cy + r * 0.30)
+	gl.Vertex2f(x + r * 0.25 + 5.0, cy + r * 0.30)
+	gl.Vertex2f(x + r * 0.25 + 5.0, cy + r * 0.30 + 5.0)
+	gl.Vertex2f(x + r * 0.25, cy + r * 0.30 + 5.0)
+	gl.Vertex2f(x - r * 0.50, cy + r * 0.05)
+	gl.Vertex2f(x - r * 0.50 + 5.0, cy + r * 0.05)
+	gl.Vertex2f(x - r * 0.50 + 5.0, cy + r * 0.05 + 5.0)
+	gl.Vertex2f(x - r * 0.50, cy + r * 0.05 + 5.0)
+	gl.Vertex2f(x - r * 0.10, cy - r * 0.45)
+	gl.Vertex2f(x - r * 0.10 + 5.0, cy - r * 0.45)
+	gl.Vertex2f(x - r * 0.10 + 5.0, cy - r * 0.45 + 5.0)
+	gl.Vertex2f(x - r * 0.10, cy - r * 0.45 + 5.0)
+	gl.End()
+	gl.Color3f(0.45, 0.33, 0.18)
+	gl.Begin(gl.LINE_STRIP)
+	gl.Vertex2f(x - w / 2.0, bottomY)
+	gl.Vertex2f(x + w / 2.0, bottomY)
+	gl.Vertex2f(x + w / 2.0, bottomY + 50.0)
+	gl.Vertex2f(x - w / 2.0, bottomY + 50.0)
+	gl.Vertex2f(x - w / 2.0, bottomY)
+	gl.End()
+}
+
+func drawCounter() {
+	gl.Color3f(0.36, 0.23, 0.13)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(240.0, 0.0)
+	gl.Vertex2f(560.0, 0.0)
+	gl.Vertex2f(560.0, 50.0)
+	gl.Vertex2f(240.0, 50.0)
+	gl.End()
+	gl.Color3f(0.52, 0.36, 0.20)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(240.0, 43.0)
+	gl.Vertex2f(560.0, 43.0)
+	gl.Vertex2f(560.0, 50.0)
+	gl.Vertex2f(240.0, 50.0)
+	gl.End()
+}
+
+func drawMoon(cx f32, cy f32) {
+	gl.Color4f(0.93, 0.89, 0.66, 0.9)
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for k := 0; k <= 16; k++ {
+		var a f32 = i32.f32(k) / 16.0 * 6.283185
+		gl.Vertex2f(cx + f32.cos(a) * 42.0, cy + f32.sin(a) * 42.0)
+	}
+	gl.End()
+}
+
+func main() {
+	global state, count, towerX, towerW, newBoxX, newBoxW, sliding, falling, fallY, fallVy, slideDir, speed, cameraY, flash, spaceQueued, pieceUsed, pieceX, pieceY, pieceW, pieceVy, pieceAng, pieceSpin, starsX, starsY
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Pizza Stack")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	for i := 0; i < 60; i++ {
+		starsX[i] = i32.f32(i32.rand(0, 800))
+		starsY[i] = i32.f32(i32.rand(0, 1200))
+	}
+	initGame()
+	state = 0
+	string.PrintLine("PIZZA STACK: stack 12 boxes to win. SPACE drops the box.")
+	string.PrintLine("The part that hangs off the edge falls away. Press SPACE to start.")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.1 {
+			delta = 0.1
+		}
+		if spaceQueued {
+			spaceQueued = false
+			if state == 0 {
+				state = 1
+				string.PrintLine("Go! Perfect drops score +10.")
+			} else if state == 1 {
+				if sliding && !falling {
+					sliding = false
+					falling = true
+					fallVy = 0.0
+				}
+			} else {
+				initGame()
+				string.PrintLine("New game! SPACE drops the box.")
+			}
+		}
+		if state == 1 && sliding {
+			newBoxX = newBoxX + i32.f32(slideDir) * speed * delta
+			var halfW f32 = newBoxW / 2.0
+			if newBoxX - halfW < 80.0 {
+				newBoxX = 80.0 + halfW
+				slideDir = 1
+			}
+			if newBoxX + halfW > 720.0 {
+				newBoxX = 720.0 - halfW
+				slideDir = -1
+			}
+		}
+		if state == 1 && falling {
+			fallVy = fallVy + 3000.0 * delta
+			fallY = fallY - fallVy * delta
+			var topY f32 = i32.f32(count) * 50.0
+			if fallY <= topY {
+				fallY = topY
+				landBox()
+			}
+		}
+		for i := 0; i < 8; i++ {
+			if pieceUsed[i] {
+				pieceVy[i] = pieceVy[i] + 2200.0 * delta
+				pieceY[i] = pieceY[i] - pieceVy[i] * delta
+				pieceAng[i] = pieceAng[i] + pieceSpin[i] * delta
+				if pieceY[i] + 250.0 < cameraY {
+					pieceUsed[i] = false
+				}
+			}
+		}
+		var target f32 = i32.f32(count) * 50.0 - 430.0
+		if target < 0.0 {
+			target = 0.0
+		}
+		var k f32 = 5.0 * delta
+		if k > 1.0 {
+			k = 1.0
+		}
+		cameraY = cameraY + (target - cameraY) * k
+		flash = flash - 2.2 * delta
+		if flash < 0.0 {
+			flash = 0.0
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.03, 0.04, 0.10, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		drawMoon(660.0, 500.0 - cameraY * 0.35)
+		for i := 0; i < 60; i++ {
+			var sy f32 = starsY[i] - cameraY * 0.35
+			if sy > 0.0 && sy < 600.0 {
+				var sa f32 = 0.25 + i32.f32(i % 3) * 0.18
+				gl.Color4f(1.0, 1.0, 1.0, sa)
+				gl.Begin(gl.QUADS)
+				gl.Vertex2f(starsX[i], sy)
+				gl.Vertex2f(starsX[i] + 3.0, sy)
+				gl.Vertex2f(starsX[i] + 3.0, sy + 3.0)
+				gl.Vertex2f(starsX[i], sy + 3.0)
+				gl.End()
+			}
+		}
+		gl.Translatef(0.0, -cameraY, 0.0)
+		drawCounter()
+		for i := 1; i < count; i++ {
+			drawPizzaBox(towerX[i], i32.f32(i) * 50.0, towerW[i])
+		}
+		if state == 1 && (sliding || falling) {
+			var sLeft f32 = newBoxX - newBoxW / 2.0
+			var sRight f32 = newBoxX + newBoxW / 2.0
+			var tL f32 = towerX[count - 1] - towerW[count - 1] / 2.0
+			var tR f32 = towerX[count - 1] + towerW[count - 1] / 2.0
+			if tL > sLeft {
+				sLeft = tL
+			}
+			if tR < sRight {
+				sRight = tR
+			}
+			if sRight > sLeft {
+				var shY f32 = i32.f32(count) * 50.0
+				gl.Color4f(0.0, 0.0, 0.0, 0.35)
+				gl.Begin(gl.QUADS)
+				gl.Vertex2f(sLeft, shY)
+				gl.Vertex2f(sRight, shY)
+				gl.Vertex2f(sRight, shY + 5.0)
+				gl.Vertex2f(sLeft, shY + 5.0)
+				gl.End()
+			}
+		}
+		if state == 0 || (state == 1 && (sliding || falling)) {
+			drawPizzaBox(newBoxX, fallY, newBoxW)
+		}
+		for i := 0; i < 8; i++ {
+			if pieceUsed[i] {
+				gl.PushMatrix()
+				gl.Translatef(pieceX[i], pieceY[i] + 25.0, 0.0)
+				gl.Rotatef(pieceAng[i], 0.0, 0.0, 1.0)
+				gl.Color3f(0.96, 0.88, 0.72)
+				gl.Begin(gl.QUADS)
+				gl.Vertex2f(-pieceW[i] / 2.0, -25.0)
+				gl.Vertex2f(pieceW[i] / 2.0, -25.0)
+				gl.Vertex2f(pieceW[i] / 2.0, 25.0)
+				gl.Vertex2f(-pieceW[i] / 2.0, 25.0)
+				gl.End()
+				gl.Color3f(0.80, 0.15, 0.12)
+				gl.Begin(gl.QUADS)
+				gl.Vertex2f(-pieceW[i] / 2.0, -18.0)
+				gl.Vertex2f(pieceW[i] / 2.0, -18.0)
+				gl.Vertex2f(pieceW[i] / 2.0, -10.0)
+				gl.Vertex2f(-pieceW[i] / 2.0, -10.0)
+				gl.End()
+				gl.PopMatrix()
+			}
+		}
+		if flash > 0.0 && count > 1 {
+			var fb f32 = i32.f32(count - 1) * 50.0
+			var fx f32 = towerX[count - 1]
+			var fw f32 = towerW[count - 1]
+			gl.Color4f(1.0, 1.0, 0.85, flash * 0.5)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(fx - fw / 2.0 - 10.0, fb - 8.0)
+			gl.Vertex2f(fx + fw / 2.0 + 10.0, fb - 8.0)
+			gl.Vertex2f(fx + fw / 2.0 + 10.0, fb + 58.0)
+			gl.Vertex2f(fx - fw / 2.0 - 10.0, fb + 58.0)
+			gl.End()
+		}
+		if flash > 0.0 {
+			gl.MatrixMode(gl.MODELVIEW)
+			gl.LoadIdentity()
+			gl.Color4f(1.0, 0.95, 0.6, flash * 0.9)
+			gl.Begin(gl.LINE_STRIP)
+			gl.Vertex2f(3.0, 3.0)
+			gl.Vertex2f(797.0, 3.0)
+			gl.Vertex2f(797.0, 597.0)
+			gl.Vertex2f(3.0, 597.0)
+			gl.Vertex2f(3.0, 3.0)
+			gl.End()
+		}
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

@@ -1,0 +1,32 @@
+{
+  "prompt": "0003-submarine-rescue",
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Submarine Rescue: steer the yellow sub through the sea cave with the arrow keys.\nTouch the stranded divers to pick them up (2 at a time), then bring them up to the boat at the surface.\nOxygen drains underwater and refills at the surface. Rescue all 4 divers to win. Avoid the purple jellyfish.\nStung by a jellyfish! Lives left: 2\nStung by a jellyfish! Lives left: 1",
+    "colors": 256
+  },
+  "wall_seconds": 188.087325984,
+  "rounds": 5,
+  "tool_calls": 4,
+  "tokens_in": 192682,
+  "tokens_out": 48891,
+  "tokens_cache_read": 5655,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.043770250000000004,
+  "agent_exit": 0,
+  "agent_report": "I wrote the game to `/spiffs/game.cx` and it passes `check`.\n\nYou steer the yellow submarine with the arrow keys through a dark sea cave. Touch a stranded diver to pick them up (you can carry two at a time), then surface under the red-and-white boat to deliver them. Oxygen drains underwater and refills at the surface, and purple jellyfish sting you (three stings and you lose). Rescue all four divers to win, and press Space to restart after a win or loss.\n\nConversion note: the CX names in the spec were backwards for this build. The checker showed that `f32.i32(x)` takes an f32 and `i32.f32(n)` takes an i32, so I used the form the compiler accepts.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

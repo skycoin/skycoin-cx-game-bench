@@ -1,0 +1,32 @@
+{
+  "prompt": "0001-scary-bowling",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "openrouter",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "MIDNIGHT LANES - the alley is quiet. Too quiet.\nAim with the left and right arrows. Hold space to charge, let go to bowl.\nTen frames, score is the skeleton pins you sink. Do not look at the gutter.\nFrame 1 - ball 1. Pins standing: 10\n3 pins down. Score: 3\nFrame 1 - ball 2. Pins standing: 7",
+    "colors": 208
+  },
+  "wall_seconds": 281.59052743,
+  "rounds": 8,
+  "tool_calls": 22,
+  "tokens_in": 114760,
+  "tokens_out": 64366,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.10056560000000002,
+  "agent_exit": 0,
+  "agent_report": "Done — the check passes. The game is written to `/spiffs/game.cx` and compiles clean.\n\n**Midnight Lanes** is a complete bowling game: a flickering lane with a glowing red-eyed skull at the headboard, a faint moon, and a shadowy crawler that periodically slithers down the gutter with blinking red eyes. The pins are little skeletons — bone-colored bodies with ribs and glowing eye-sockets that rotate over as they fall and crumble into scattered bones, with chain reactions when a falling pin clips a neighbor.\n\nHow to play:\n- **Left/Right arrow keys** move your ball along the approach; **hold Space** to charge the power meter (it bounces back and forth, so time your release) and **let go to bowl**.\n- Aim into the pocket at the arrows for strikes — but don't edge past the lane into the gutter, or the ball glides harmlessly into the dark.\n- You have **ten frames** (two balls each); your score is the skeleton pins you sink. After frame ten the last light dies and a verdict appears — press **Enter or Escape** to bowl again.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

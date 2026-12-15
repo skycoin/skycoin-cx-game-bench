@@ -1,0 +1,251 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var segX [1200]i32
+var segY [1200]i32
+var snakeLen i32 = 0
+var dirX i32 = 1
+var dirY i32 = 0
+var nextDirX i32 = 1
+var nextDirY i32 = 0
+var orbX i32 = 0
+var orbY i32 = 0
+var orbPhase f32 = 0.0
+var stepTimer f32 = 0.0
+var stepInterval f32 = 0.12
+var score i32 = 0
+var playing bool = false
+var gameOver bool = false
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global nextDirX, nextDirY, playing
+	if action == 1 {
+		if key == 257 && !playing {
+			startGame()
+		}
+		if key == 262 && nextDirX != -1 {
+			nextDirX = 1
+			nextDirY = 0
+		}
+		if key == 263 && nextDirX != 1 {
+			nextDirX = -1
+			nextDirY = 0
+		}
+		if key == 265 && nextDirY != -1 {
+			nextDirX = 0
+			nextDirY = 1
+		}
+		if key == 264 && nextDirY != 1 {
+			nextDirX = 0
+			nextDirY = -1
+		}
+	}
+}
+
+func placeOrb() {
+	global orbX, orbY, segX, segY, snakeLen
+	var ok bool = false
+	for !ok {
+		orbX = i32.rand(0, 40)
+		orbY = i32.rand(0, 30)
+		ok = true
+		for i := 0; i < snakeLen; i++ {
+			if segX[i] == orbX && segY[i] == orbY {
+				ok = false
+			}
+		}
+	}
+}
+
+func startGame() {
+	global segX, segY, snakeLen, dirX, dirY, nextDirX, nextDirY, score, stepInterval, stepTimer, playing, gameOver
+	snakeLen = 4
+	for i := 0; i < 4; i++ {
+		segX[i] = 10 - i
+		segY[i] = 15
+	}
+	dirX = 1
+	dirY = 0
+	nextDirX = 1
+	nextDirY = 0
+	score = 0
+	stepInterval = 0.12
+	stepTimer = 0.0
+	playing = true
+	gameOver = false
+	placeOrb()
+	string.PrintLine("Run started. Eat the orbs to grow. Score: 0")
+}
+
+func step() {
+	global segX, segY, snakeLen, dirX, dirY, nextDirX, nextDirY, orbX, orbY, score, stepInterval, playing, gameOver
+	dirX = nextDirX
+	dirY = nextDirY
+	var nx i32 = segX[0] + dirX
+	var ny i32 = segY[0] + dirY
+	var eat bool = nx == orbX && ny == orbY
+	var bound i32 = snakeLen - 1
+	if eat {
+		bound = snakeLen
+	}
+	var dead bool = nx < 0 || nx >= 40 || ny < 0 || ny >= 30
+	for i := 0; i < bound; i++ {
+		if segX[i] == nx && segY[i] == ny {
+			dead = true
+		}
+	}
+	if dead {
+		playing = false
+		gameOver = true
+		var msg str = string.Concatenation("GAME OVER. Score: ", i32.str(score))
+		string.PrintLine(string.Concatenation(msg, ". Press enter to play again."))
+	} else {
+		if eat {
+			snakeLen = snakeLen + 1
+		}
+		for i := snakeLen - 1; i > 0; i-- {
+			segX[i] = segX[i-1]
+			segY[i] = segY[i-1]
+		}
+		segX[0] = nx
+		segY[0] = ny
+		if eat {
+			score++
+			if stepInterval > 0.05 {
+				stepInterval = stepInterval - 0.004
+			}
+			if score >= 60 {
+				playing = false
+				gameOver = true
+				var win str = string.Concatenation("YOU WIN! Final score: ", i32.str(score))
+				string.PrintLine(string.Concatenation(win, ". Press enter to play again."))
+			} else {
+				placeOrb()
+				var msg str = string.Concatenation("Score: ", i32.str(score))
+				string.PrintLine(msg)
+			}
+		}
+	}
+}
+
+func disc(cx f32, cy f32, rad f32, r f32, g f32, b f32, a f32) {
+	gl.Color4f(r, g, b, a)
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for i := 0; i <= 16; i++ {
+		var ang f32 = i32.f32(i) * 0.3926991
+		gl.Vertex2f(cx+rad*f32.cos(ang), cy+rad*f32.sin(ang))
+	}
+	gl.End()
+}
+
+func box(x0 f32, y0 f32, x1 f32, y1 f32, r f32, g f32, b f32, a f32) {
+	gl.Color4f(r, g, b, a)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x0, y0)
+	gl.Vertex2f(x1, y0)
+	gl.Vertex2f(x1, y1)
+	gl.Vertex2f(x0, y1)
+	gl.End()
+}
+
+func drawFrame() {
+	global segX, segY, snakeLen, orbX, orbY, orbPhase, playing
+	gl.Viewport(0, 0, 800, 600)
+	gl.MatrixMode(gl.PROJECTION)
+	gl.LoadIdentity()
+	gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+	gl.MatrixMode(gl.MODELVIEW)
+	gl.LoadIdentity()
+	gl.ClearColor(0.01, 0.01, 0.05, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+
+	// dark grid
+	gl.Begin(gl.LINES)
+	gl.Color4f(0.10, 0.25, 0.45, 0.35)
+	for c := 0; c <= 40; c++ {
+		var x f32 = i32.f32(c * 20)
+		gl.Vertex2f(x, 0.0)
+		gl.Vertex2f(x, 600.0)
+	}
+	for r := 0; r <= 30; r++ {
+		var y f32 = i32.f32(r * 20)
+		gl.Vertex2f(0.0, y)
+		gl.Vertex2f(800.0, y)
+	}
+	gl.End()
+
+	// neon border
+	box(0.0, 0.0, 800.0, 4.0, 0.9, 0.2, 0.9, 0.9)
+	box(0.0, 596.0, 800.0, 600.0, 0.9, 0.2, 0.9, 0.9)
+	box(0.0, 0.0, 4.0, 600.0, 0.9, 0.2, 0.9, 0.9)
+	box(796.0, 0.0, 800.0, 600.0, 0.9, 0.2, 0.9, 0.9)
+
+	// pulsing orb
+	var ox f32 = i32.f32(orbX*20 + 10)
+	var oy f32 = i32.f32(orbY*20 + 10)
+	var pulse f32 = 0.5 + 0.5*f32.sin(orbPhase)
+	disc(ox, oy, 16.0+6.0*pulse, 1.0, 0.3, 0.8, 0.12)
+	disc(ox, oy, 11.0+3.0*pulse, 1.0, 0.4, 0.9, 0.35)
+	disc(ox, oy, 6.0+1.0*pulse, 1.0, 0.9, 1.0, 1.0)
+
+	// snake: head is brightest, the tail fades into a trail of light
+	for i := snakeLen - 1; i >= 0; i-- {
+		var cx f32 = i32.f32(segX[i]*20 + 10)
+		var cy f32 = i32.f32(segY[i]*20 + 10)
+		var t f32 = i32.f32(i) / i32.f32(snakeLen)
+		var fade f32 = 1.0 - 0.7*t
+		var r f32 = 0.2 + 0.6*t
+		var g f32 = 1.0 - 0.5*t
+		disc(cx, cy, 15.0, r, g, 1.0, 0.10*fade)
+		disc(cx, cy, 9.0, r, g, 1.0, 0.35*fade)
+		disc(cx, cy, 5.0, r, g, 1.0, 0.6+0.4*fade)
+		if i == 0 {
+			disc(cx, cy, 3.5, 1.0, 1.0, 1.0, 1.0)
+		}
+	}
+
+	// dim the board when no run is active
+	if !playing {
+		box(0.0, 0.0, 800.0, 600.0, 0.0, 0.0, 0.03, 0.5)
+	}
+}
+
+func main() {
+	global playing, stepTimer, stepInterval, orbPhase
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Neon Snake")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	string.PrintLine("NEON SNAKE: arrow keys steer. Eat the pulsing orbs, win at 60. Press enter to start.")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.05 {
+			delta = 0.05
+		}
+		orbPhase = orbPhase + 6.0*delta
+		if orbPhase > 628.3185 {
+			orbPhase = orbPhase - 628.3185
+		}
+		if playing {
+			stepTimer = stepTimer + delta
+			if stepTimer >= stepInterval {
+				stepTimer = stepTimer - stepInterval
+				step()
+			}
+		}
+		drawFrame()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

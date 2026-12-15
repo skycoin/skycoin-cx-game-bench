@@ -1,0 +1,32 @@
+{
+  "prompt": "0002-guitar-store",
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Guitar Counter: a customer wants a guitar, you fetch it from the wall.\nControls: left/right arrows walk along the wall, space grabs or hangs a guitar, bring it to the counter and press space to sell.\nGrabbed the yellow guitar. Bring it to the counter.\nA customer walks in and wants a blue guitar.",
+    "colors": 256
+  },
+  "wall_seconds": 167.140313453,
+  "rounds": 7,
+  "tool_calls": 13,
+  "tokens_in": 230002,
+  "tokens_out": 39357,
+  "tokens_cache_read": 7917,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.04275787,
+  "agent_exit": 0,
+  "agent_report": "I wrote the game to `/spiffs/game.cx` and `check` now passes. The first check failed on int/float conversions, which I fixed by swapping the conversion direction in eight places.\n\nTo play, walk along the guitar wall with the left and right arrows, and press space next to a guitar to take it. Carry it to the counter on the right, where a customer's bubble shows the colour they want, and press space to sell it before their patience bar runs out. Ten sales wins the day and three walkouts closes the shop, and enter starts a new day.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

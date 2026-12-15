@@ -1,0 +1,749 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var leftHeld bool
+var rightHeld bool
+var upHeld bool
+var downHeld bool
+var restartReq bool
+
+var subX f32 = 400.0
+var subY f32 = 525.0
+var subVX f32 = 0.0
+var subVY f32 = 0.0
+var facing f32 = 1.0
+var oxygen f32 = 100.0
+var lives i32 = 3
+var carried i32 = 0
+var rescued i32 = 0
+var state i32 = 0
+var invuln f32 = 0.0
+
+var floorH [40]f32
+var ceilY [40]f32
+
+var diverX [5]f32
+var diverY [5]f32
+var diverState [5]i32
+
+var jbx [5]f32
+var jby [5]f32
+var jax [5]f32
+var jay [5]f32
+var jsp [5]f32
+var jph [5]f32
+var jx [5]f32
+var jy [5]f32
+
+var bubX [24]f32
+var bubY [24]f32
+var bubS [24]f32
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global leftHeld, rightHeld, upHeld, downHeld, restartReq
+	if key == 263 {
+		leftHeld = action != 0
+	}
+	if key == 262 {
+		rightHeld = action != 0
+	}
+	if key == 265 {
+		upHeld = action != 0
+	}
+	if key == 264 {
+		downHeld = action != 0
+	}
+	if key == 257 && action == 1 {
+		restartReq = true
+	}
+	if key == 32 && action == 1 {
+		restartReq = true
+	}
+}
+
+// ---------- drawing helpers ----------
+
+func fillRect(x f32, y f32, w f32, h f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x, y)
+	gl.Vertex2f(x+w, y)
+	gl.Vertex2f(x+w, y+h)
+	gl.Vertex2f(x, y+h)
+	gl.End()
+}
+
+func fillCircle(x f32, y f32, r f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(x, y)
+	for i := 0; i <= 20; i++ {
+		a := i32.f32(i) * 0.314159
+		gl.Vertex2f(x+r*f32.cos(a), y+r*f32.sin(a))
+	}
+	gl.End()
+}
+
+func fillEllipse(x f32, y f32, rx f32, ry f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(x, y)
+	for i := 0; i <= 24; i++ {
+		a := i32.f32(i) * 0.261799
+		gl.Vertex2f(x+rx*f32.cos(a), y+ry*f32.sin(a))
+	}
+	gl.End()
+}
+
+func fillLine(x1 f32, y1 f32, x2 f32, y2 f32, w f32) {
+	dx := x2 - x1
+	dy := y2 - y1
+	l := f32.sqrt(dx*dx+dy*dy) + 0.0001
+	nx := (0.0 - dy) / l * w * 0.5
+	ny := dx / l * w * 0.5
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x1+nx, y1+ny)
+	gl.Vertex2f(x2+nx, y2+ny)
+	gl.Vertex2f(x2-nx, y2-ny)
+	gl.Vertex2f(x1-nx, y1-ny)
+	gl.End()
+}
+
+func drawWeed(x f32, y f32, h f32, t f32, ph f32) {
+	gl.Color3f(0.1, 0.5, 0.3)
+	px := x
+	py := y
+	for k := 1; k <= 4; k++ {
+		fk := i32.f32(k)
+		nx := x + 3.0*fk*f32.sin(t*1.6+ph+fk*0.5)
+		ny := y + h*fk/4.0
+		fillLine(px, py, nx, ny, 3.5)
+		px = nx
+		py = ny
+	}
+}
+
+func drawBackground(t f32) {
+	// sky
+	gl.Begin(gl.QUADS)
+	gl.Color3f(0.02, 0.03, 0.12)
+	gl.Vertex2f(0.0, 600.0)
+	gl.Vertex2f(800.0, 600.0)
+	gl.Color3f(0.14, 0.2, 0.38)
+	gl.Vertex2f(800.0, 540.0)
+	gl.Vertex2f(0.0, 540.0)
+	gl.End()
+	// water
+	gl.Begin(gl.QUADS)
+	gl.Color3f(0.06, 0.34, 0.48)
+	gl.Vertex2f(0.0, 540.0)
+	gl.Vertex2f(800.0, 540.0)
+	gl.Color3f(0.0, 0.02, 0.08)
+	gl.Vertex2f(800.0, 0.0)
+	gl.Vertex2f(0.0, 0.0)
+	gl.End()
+	// stars and moon
+	for i := 0; i < 12; i++ {
+		sx := 305.0 + i32.f32((i*37)%185)
+		sy := 548.0 + i32.f32((i*23)%44)
+		b := 0.5 + 0.5*f32.sin(t*2.0+i32.f32(i))
+		gl.Color4f(1.0, 1.0, 1.0, b)
+		fillRect(sx, sy, 2.0, 2.0)
+	}
+	gl.Color3f(0.95, 0.95, 0.8)
+	fillCircle(470.0, 578.0, 9.0)
+	gl.Color3f(0.1, 0.14, 0.3)
+	fillCircle(474.0, 581.0, 8.0)
+	// light shafts from the opening
+	for k := 0; k < 3; k++ {
+		fk := i32.f32(k)
+		a := 0.16 * (0.7 + 0.3*f32.sin(t*1.2+fk*2.0))
+		x0 := 315.0 + fk*60.0
+		gl.Begin(gl.QUADS)
+		gl.Color4f(0.7, 0.95, 1.0, a)
+		gl.Vertex2f(x0, 540.0)
+		gl.Vertex2f(x0+35.0, 540.0)
+		gl.Color4f(0.7, 0.95, 1.0, 0.0)
+		gl.Vertex2f(x0+95.0, 120.0)
+		gl.Vertex2f(x0+10.0, 120.0)
+		gl.End()
+	}
+	// wavy surface in the opening
+	gl.Color4f(0.75, 0.97, 1.0, 0.85)
+	gl.Begin(gl.QUADS)
+	for i := 0; i < 20; i++ {
+		xa := 300.0 + i32.f32(i)*10.0
+		ya := 540.0 + 2.0*f32.sin(t*2.0+xa*0.1)
+		yb := 540.0 + 2.0*f32.sin(t*2.0+(xa+10.0)*0.1)
+		gl.Vertex2f(xa, ya-2.0)
+		gl.Vertex2f(xa+10.0, yb-2.0)
+		gl.Vertex2f(xa+10.0, yb+1.0)
+		gl.Vertex2f(xa, ya+1.0)
+	}
+	gl.End()
+}
+
+func drawBubbles(t f32) {
+	global bubX, bubY
+	for i := 0; i < 24; i++ {
+		r := 2.0 + i32.f32(i%3)
+		gl.Color4f(0.7, 0.92, 1.0, 0.35)
+		fillCircle(bubX[i]+4.0*f32.sin(t*2.0+i32.f32(i)), bubY[i], r)
+	}
+}
+
+func drawRocks(t f32) {
+	global floorH, ceilY
+	for i := 0; i < 40; i++ {
+		fi := i32.f32(i)
+		x := fi * 20.0
+		s := 0.17 + 0.04*f32.sin(fi*2.3)
+		h := floorH[i]
+		gl.Begin(gl.QUADS)
+		gl.Color3f(s*0.4, s*0.35, s*0.5)
+		gl.Vertex2f(x, 0.0)
+		gl.Vertex2f(x+20.0, 0.0)
+		gl.Color3f(s+0.06, s+0.04, s+0.09)
+		gl.Vertex2f(x+20.0, h)
+		gl.Vertex2f(x, h)
+		gl.End()
+		gl.Color3f(0.15, 0.4, 0.36)
+		fillRect(x, h-4.0, 20.0, 4.0)
+		gl.Color3f(s*0.6, s*0.55, s*0.7)
+		fillRect(x, 0.0, 1.0, h)
+		if ceilY[i] < 551.0 {
+			c := ceilY[i]
+			gl.Begin(gl.QUADS)
+			gl.Color3f(s+0.04, s+0.03, s+0.08)
+			gl.Vertex2f(x, c)
+			gl.Vertex2f(x+20.0, c)
+			gl.Color3f(s*0.5, s*0.45, s*0.6)
+			gl.Vertex2f(x+20.0, 600.0)
+			gl.Vertex2f(x, 600.0)
+			gl.End()
+			gl.Color3f(0.15, 0.4, 0.36)
+			fillRect(x, c, 20.0, 4.0)
+			gl.Color3f(s*0.6, s*0.55, s*0.7)
+			fillRect(x, c, 1.0, 600.0-c)
+		}
+		if i%4 == 2 && h < 300.0 {
+			drawWeed(x+10.0, h-2.0, 26.0+i32.f32((i%3)*8), t, fi)
+		}
+	}
+}
+
+func drawJellies(t f32) {
+	global jx, jy
+	for i := 0; i < 5; i++ {
+		x := jx[i]
+		y := jy[i]
+		ph := i32.f32(i)
+		r := 17.0 * (1.0 + 0.12*f32.sin(t*4.0+ph))
+		gl.Color4f(1.0, 0.4, 0.8, 0.13)
+		fillCircle(x, y, r*2.2)
+		gl.Color4f(1.0, 0.6, 0.9, 0.8)
+		for k := 0; k < 4; k++ {
+			fk := i32.f32(k)
+			ox := 6.0*fk - 9.0
+			mx := x + ox + 4.0*f32.sin(t*3.0+ph+fk)
+			ex := x + ox + 4.0*f32.sin(t*3.0+ph+fk+1.5)
+			fillLine(x+ox, y, mx, y-12.0, 2.0)
+			fillLine(mx, y-12.0, ex, y-25.0, 2.0)
+		}
+		gl.Begin(gl.TRIANGLE_FAN)
+		gl.Color4f(1.0, 0.8, 0.95, 0.9)
+		gl.Vertex2f(x, y+4.0)
+		gl.Color4f(0.9, 0.3, 0.75, 0.8)
+		for j := 0; j <= 12; j++ {
+			a := i32.f32(j) * 0.261799
+			gl.Vertex2f(x+r*f32.cos(a), y+r*0.85*f32.sin(a))
+		}
+		gl.End()
+		gl.Color3f(0.35, 0.05, 0.3)
+		fillCircle(x-5.0, y+5.0, 1.8)
+		fillCircle(x+5.0, y+5.0, 1.8)
+	}
+}
+
+func drawDivers(t f32) {
+	global diverX, diverY, diverState
+	for i := 0; i < 5; i++ {
+		if diverState[i] == 0 {
+			x := diverX[i]
+			y := diverY[i]
+			ph := i32.f32(i)
+			gl.Color4f(1.0, 0.9, 0.3, 0.15+0.07*f32.sin(t*4.0+ph))
+			fillCircle(x, y+14.0, 24.0)
+			gl.Color3f(0.55, 0.57, 0.6)
+			fillRect(x-9.0, y+5.0, 5.0, 11.0)
+			gl.Color3f(1.0, 0.5, 0.1)
+			fillRect(x-5.0, y+2.0, 10.0, 14.0)
+			gl.Color3f(0.2, 0.2, 0.25)
+			fillRect(x-5.0, y, 4.0, 4.0)
+			fillRect(x+1.0, y, 4.0, 4.0)
+			gl.Color3f(0.95, 0.8, 0.65)
+			fillCircle(x, y+21.0, 5.5)
+			gl.Color3f(0.4, 0.9, 1.0)
+			fillRect(x-1.0, y+20.0, 6.0, 3.5)
+			gl.Color3f(1.0, 0.5, 0.1)
+			fillLine(x+4.0, y+13.0, x+11.0, y+22.0+4.0*f32.sin(t*6.0+ph), 3.0)
+			fillLine(x-4.0, y+13.0, x-9.0, y+7.0, 3.0)
+		}
+	}
+}
+
+func drawBoat(t f32, hint bool) {
+	y0 := 540.0 + 1.5*f32.sin(t*2.0)
+	gl.Color3f(0.7, 0.12, 0.12)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(365.0, y0-10.0)
+	gl.Vertex2f(435.0, y0-10.0)
+	gl.Vertex2f(457.0, y0+12.0)
+	gl.Vertex2f(343.0, y0+12.0)
+	gl.End()
+	gl.Color3f(0.95, 0.95, 0.9)
+	fillRect(347.0, y0+7.0, 106.0, 4.0)
+	fillRect(385.0, y0+12.0, 34.0, 18.0)
+	gl.Color3f(0.3, 0.6, 0.9)
+	fillCircle(402.0, y0+21.0, 5.0)
+	gl.Color3f(0.8, 0.8, 0.8)
+	fillLine(432.0, y0+12.0, 432.0, y0+42.0, 2.0)
+	gl.Color3f(1.0, 0.8, 0.1)
+	gl.Begin(gl.TRIANGLES)
+	gl.Vertex2f(432.0, y0+42.0)
+	gl.Vertex2f(432.0, y0+31.0)
+	gl.Vertex2f(448.0+2.0*f32.sin(t*5.0), y0+36.0)
+	gl.End()
+	gl.Color4f(1.0, 0.9, 0.5, 0.25)
+	fillCircle(402.0, y0+21.0, 14.0)
+	if hint {
+		a := 5.0 * f32.sin(t*5.0)
+		gl.Color4f(0.3, 1.0, 0.4, 0.9)
+		gl.Begin(gl.TRIANGLES)
+		gl.Vertex2f(388.0, 515.0+a)
+		gl.Vertex2f(412.0, 515.0+a)
+		gl.Vertex2f(400.0, 495.0+a)
+		gl.End()
+	}
+}
+
+func drawSub(x f32, y f32, f f32, t f32, show bool, light bool) {
+	if show {
+		if light {
+			gl.Begin(gl.TRIANGLES)
+			gl.Color4f(1.0, 1.0, 0.7, 0.35)
+			gl.Vertex2f(x+f*22.0, y-1.0)
+			gl.Color4f(1.0, 1.0, 0.7, 0.0)
+			gl.Vertex2f(x+f*150.0, y+45.0)
+			gl.Vertex2f(x+f*150.0, y-45.0)
+			gl.End()
+		}
+		d := 8.0 * f32.sin(t*25.0)
+		gl.Color3f(0.6, 0.6, 0.65)
+		fillLine(x-f*27.0, y-d, x-f*27.0, y+d, 3.0)
+		gl.Color3f(0.8, 0.55, 0.05)
+		gl.Begin(gl.TRIANGLES)
+		gl.Vertex2f(x-f*16.0, y+2.0)
+		gl.Vertex2f(x-f*30.0, y+14.0)
+		gl.Vertex2f(x-f*24.0, y+2.0)
+		gl.Vertex2f(x-f*16.0, y-2.0)
+		gl.Vertex2f(x-f*30.0, y-14.0)
+		gl.Vertex2f(x-f*24.0, y-2.0)
+		gl.End()
+		fillRect(x-f*3.0-7.0, y+8.0, 14.0, 9.0)
+		fillLine(x, y+17.0, x, y+26.0, 2.5)
+		fillLine(x, y+26.0, x+f*6.0, y+26.0, 2.5)
+		gl.Color3f(0.8, 0.55, 0.05)
+		fillEllipse(x, y-1.5, 25.0, 12.0)
+		gl.Color3f(1.0, 0.85, 0.1)
+		fillEllipse(x, y, 24.0, 11.0)
+		gl.Color4f(1.0, 0.97, 0.6, 0.7)
+		fillEllipse(x-f*2.0, y+5.0, 14.0, 3.0)
+		for k := 0; k < 3; k++ {
+			wx := x + f*(12.0-11.0*i32.f32(k))
+			gl.Color3f(0.35, 0.25, 0.1)
+			fillCircle(wx, y, 4.8)
+			gl.Color3f(0.55, 0.9, 1.0)
+			fillCircle(wx, y, 3.6)
+		}
+	}
+}
+
+func drawHeart(x f32, y f32) {
+	fillCircle(x-4.0, y+2.0, 5.0)
+	fillCircle(x+4.0, y+2.0, 5.0)
+	gl.Begin(gl.TRIANGLES)
+	gl.Vertex2f(x-8.8, y)
+	gl.Vertex2f(x+8.8, y)
+	gl.Vertex2f(x, y-10.0)
+	gl.End()
+}
+
+func drawHud(ox f32, lv i32, resc i32, carr i32, t f32) {
+	gl.Color4f(0.0, 0.0, 0.0, 0.6)
+	fillRect(16.0, 566.0, 208.0, 24.0)
+	gl.Color3f(0.3, 0.85, 1.0)
+	if ox < 30.0 {
+		gl.Color3f(1.0, 0.25, 0.2)
+		if f32.i32(t*6.0)%2 == 0 {
+			gl.Color3f(1.0, 0.7, 0.2)
+		}
+	}
+	fillRect(20.0, 570.0, 2.0*ox, 16.0)
+	gl.Color4f(0.0, 0.0, 0.0, 0.6)
+	fillRect(70.0, 570.0, 2.0, 16.0)
+	fillRect(120.0, 570.0, 2.0, 16.0)
+	fillRect(170.0, 570.0, 2.0, 16.0)
+	for i := 0; i < 5; i++ {
+		if i < carr {
+			gl.Color3f(1.0, 0.5, 0.1)
+			fillCircle(30.0+i32.f32(i)*20.0, 548.0, 7.0)
+			gl.Color3f(0.95, 0.8, 0.65)
+			fillCircle(30.0+i32.f32(i)*20.0, 548.0, 3.5)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if i < lv {
+			gl.Color3f(1.0, 0.2, 0.3)
+		} else {
+			gl.Color4f(0.3, 0.3, 0.35, 0.6)
+		}
+		drawHeart(700.0+i32.f32(i)*30.0, 575.0)
+	}
+	for i := 0; i < 5; i++ {
+		ix := 540.0 + i32.f32(i)*26.0
+		if i < resc {
+			gl.Color3f(1.0, 0.5, 0.1)
+		} else {
+			gl.Color4f(0.25, 0.25, 0.3, 0.8)
+		}
+		fillRect(ix-4.0, 565.0, 8.0, 12.0)
+		if i < resc {
+			gl.Color3f(0.95, 0.8, 0.65)
+		}
+		fillCircle(ix, 583.0, 5.0)
+	}
+}
+
+func drawOverlay(st i32, t f32) {
+	if st == 1 {
+		gl.Color4f(0.0, 0.3, 0.15, 0.55)
+		fillRect(0.0, 0.0, 800.0, 600.0)
+		for i := 0; i < 30; i++ {
+			cx := i32.f32((i * 83) % 800)
+			ci := f32.i32(t*90.0) + i*47
+			cy := 600.0 - i32.f32(ci%600)
+			gl.Color3f(1.0, 0.8, 0.2)
+			fillRect(cx, cy, 8.0, 8.0)
+		}
+		gl.Color3f(0.3, 1.0, 0.45)
+		fillLine(320.0, 300.0, 375.0, 235.0, 20.0)
+		fillLine(375.0, 235.0, 490.0, 380.0, 20.0)
+	}
+	if st == 2 {
+		gl.Color4f(0.35, 0.0, 0.0, 0.55)
+		fillRect(0.0, 0.0, 800.0, 600.0)
+		gl.Color3f(0.95, 0.9, 0.9)
+		fillLine(330.0, 230.0, 470.0, 370.0, 20.0)
+		fillLine(330.0, 370.0, 470.0, 230.0, 20.0)
+	}
+}
+
+// ---------- world setup ----------
+
+func buildCave() {
+	global floorH, ceilY
+	for i := 0; i < 40; i++ {
+		fi := i32.f32(i)
+		floorH[i] = 70.0 + 28.0*f32.sin(fi*0.45) + 18.0*f32.sin(fi*1.3+1.0)
+		cH := 45.0 + 28.0*f32.sin(fi*0.5+1.0) + 20.0*f32.sin(fi*1.1)
+		if cH < 22.0 {
+			cH = 22.0
+		}
+		ceilY[i] = 540.0 - cH
+		if i >= 15 && i <= 24 {
+			ceilY[i] = 552.0
+		}
+	}
+	floorH[14] = floorH[14] + 50.0
+	floorH[15] = floorH[15] + 95.0
+	floorH[22] = floorH[22] + 60.0
+	floorH[23] = floorH[23] + 90.0
+	floorH[27] = floorH[27] + 50.0
+	floorH[28] = floorH[28] + 90.0
+	ceilY[6] = ceilY[6] - 90.0
+	ceilY[7] = ceilY[7] - 130.0
+	ceilY[8] = ceilY[8] - 50.0
+	ceilY[29] = ceilY[29] - 70.0
+	ceilY[30] = ceilY[30] - 130.0
+	ceilY[31] = ceilY[31] - 60.0
+	floorH[0] = 600.0
+	floorH[39] = 600.0
+}
+
+func setJelly(i i32, bx f32, by f32, ax f32, ay f32, sp f32, ph f32) {
+	global jbx, jby, jax, jay, jsp, jph
+	jbx[i] = bx
+	jby[i] = by
+	jax[i] = ax
+	jay[i] = ay
+	jsp[i] = sp
+	jph[i] = ph
+}
+
+func initJellies() {
+	setJelly(0, 150.0, 220.0, 60.0, 40.0, 0.9, 0.0)
+	setJelly(1, 270.0, 290.0, 70.0, 40.0, 1.1, 1.5)
+	setJelly(2, 430.0, 300.0, 90.0, 50.0, 0.8, 3.0)
+	setJelly(3, 570.0, 260.0, 80.0, 30.0, 1.0, 4.5)
+	setJelly(4, 680.0, 240.0, 60.0, 50.0, 1.2, 2.2)
+}
+
+func initBubbles() {
+	global bubX, bubY, bubS
+	for i := 0; i < 24; i++ {
+		bubX[i] = i32.f32(i32.rand(40, 760))
+		bubY[i] = i32.f32(i32.rand(0, 540))
+		bubS[i] = 15.0 + i32.f32(i32.rand(0, 30))
+	}
+}
+
+func resetGame() {
+	global subX, subY, subVX, subVY, facing, oxygen, lives, carried, rescued, state, invuln, diverX, diverY, diverState, floorH
+	subX = 400.0
+	subY = 525.0
+	subVX = 0.0
+	subVY = 0.0
+	facing = 1.0
+	oxygen = 100.0
+	lives = 3
+	carried = 0
+	rescued = 0
+	state = 0
+	invuln = 0.0
+	for i := 0; i < 5; i++ {
+		c := 3 + i*7 + i32.rand(0, 3)
+		diverX[i] = i32.f32(c*20 + 10)
+		diverY[i] = floorH[c]
+		diverState[i] = 0
+	}
+	string.PrintLine("New dive! Rescue 5 divers.")
+}
+
+// ---------- game logic ----------
+
+func blocked(x f32, y f32) (b bool) {
+	global floorH, ceilY
+	b = false
+	c0 := f32.i32((x - 18.0) / 20.0)
+	c1 := f32.i32((x + 18.0) / 20.0)
+	if c0 < 0 {
+		c0 = 0
+	}
+	if c1 > 39 {
+		c1 = 39
+	}
+	for c := c0; c <= c1; c++ {
+		if floorH[c] > y-11.0 {
+			b = true
+		}
+		if ceilY[c] < y+11.0 {
+			b = true
+		}
+	}
+}
+
+func updateJellies(t f32) {
+	global jbx, jby, jax, jay, jsp, jph, jx, jy
+	for i := 0; i < 5; i++ {
+		jx[i] = jbx[i] + jax[i]*f32.sin(t*jsp[i]+jph[i])
+		jy[i] = jby[i] + jay[i]*f32.cos(t*jsp[i]*1.3+jph[i])
+	}
+}
+
+func updateBubbles(dt f32) {
+	global bubY, bubS
+	for i := 0; i < 24; i++ {
+		bubY[i] = bubY[i] + bubS[i]*dt
+		if bubY[i] > 538.0 {
+			bubY[i] = 4.0
+		}
+	}
+}
+
+func updateGame(dt f32) {
+	global leftHeld, rightHeld, upHeld, downHeld, subX, subY, subVX, subVY, facing, oxygen, lives, carried, rescued, state, invuln, diverX, diverY, diverState, jx, jy
+	tx := 0.0
+	ty := 0.0
+	if leftHeld {
+		tx = tx - 190.0
+	}
+	if rightHeld {
+		tx = tx + 190.0
+	}
+	if upHeld {
+		ty = ty + 150.0
+	}
+	if downHeld {
+		ty = ty - 150.0
+	}
+	if tx > 0.0 {
+		facing = 1.0
+	}
+	if tx < 0.0 {
+		facing = -1.0
+	}
+	k := 5.0 * dt
+	if k > 1.0 {
+		k = 1.0
+	}
+	subVX = subVX + (tx-subVX)*k
+	subVY = subVY + (ty-subVY)*k
+	nx := subX + subVX*dt
+	if blocked(nx, subY) {
+		subVX = 0.0
+	} else {
+		subX = nx
+	}
+	ny := subY + subVY*dt
+	if blocked(subX, ny) {
+		subVY = 0.0
+	} else {
+		subY = ny
+	}
+	if invuln > 0.0 {
+		invuln = invuln - dt
+	}
+
+	// oxygen
+	if subY > 518.0 {
+		oxygen = oxygen + 45.0*dt
+		if oxygen > 100.0 {
+			oxygen = 100.0
+		}
+	} else {
+		oxygen = oxygen - 2.6*dt
+	}
+	if oxygen <= 0.0 {
+		oxygen = 0.0
+		state = 2
+		string.PrintLine("Out of oxygen! Game over. Press Enter to try again.")
+	}
+
+	// pick up divers
+	for i := 0; i < 5; i++ {
+		if diverState[i] == 0 {
+			ddx := subX - diverX[i]
+			ddy := subY - (diverY[i] + 14.0)
+			if ddx*ddx+ddy*ddy < 1024.0 {
+				diverState[i] = 1
+				carried = carried + 1
+				string.PrintLine(string.Concatenation("Diver on board! Carrying: ", i32.str(carried)))
+			}
+		}
+	}
+
+	// bring them to the boat
+	if carried > 0 && subY > 518.0 && f32.abs(subX-400.0) < 90.0 {
+		for i := 0; i < 5; i++ {
+			if diverState[i] == 1 {
+				diverState[i] = 2
+			}
+		}
+		rescued = rescued + carried
+		carried = 0
+		string.PrintLine(string.Concatenation("Rescued divers: ", i32.str(rescued)))
+		if rescued >= 5 {
+			state = 1
+			string.PrintLine("You saved everyone! You win! Press Enter to play again.")
+		}
+	}
+
+	// jellyfish
+	if invuln <= 0.0 && state == 0 {
+		for i := 0; i < 5; i++ {
+			jdx := subX - jx[i]
+			jdy := subY - jy[i]
+			if jdx*jdx+jdy*jdy < 900.0 {
+				lives = lives - 1
+				invuln = 2.0
+				subVX = 220.0
+				if jdx < 0.0 {
+					subVX = -220.0
+				}
+				subVY = 220.0
+				if jdy < 0.0 {
+					subVY = -220.0
+				}
+				string.PrintLine(string.Concatenation("Zap! Jellyfish sting. Lives left: ", i32.str(lives)))
+				if lives <= 0 {
+					state = 2
+					string.PrintLine("The submarine is wrecked! Game over. Press Enter to try again.")
+				}
+				break
+			}
+		}
+	}
+}
+
+func main() {
+	global subX, subY, facing, oxygen, lives, carried, rescued, state, invuln, restartReq
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Deep Rescue")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	buildCave()
+	initBubbles()
+	initJellies()
+	resetGame()
+	string.PrintLine("DEEP RESCUE - save 5 divers stuck on the rocks.")
+	string.PrintLine("Arrow keys steer the yellow submarine. Touch a diver to pick him up, then surface at the boat.")
+	string.PrintLine("Oxygen runs down underwater and refills at the surface. Avoid the jellyfish (3 lives).")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.05 {
+			delta = 0.05
+		}
+		if restartReq {
+			restartReq = false
+			if state != 0 {
+				resetGame()
+			}
+		}
+		updateJellies(now)
+		updateBubbles(delta)
+		if state == 0 {
+			updateGame(delta)
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.0, 0.0, 0.1, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		drawBackground(now)
+		drawBubbles(now)
+		drawJellies(now)
+		drawDivers(now)
+		drawRocks(now)
+		drawBoat(now, carried > 0)
+		var show bool = true
+		if invuln > 0.0 && f32.i32(now*10.0)%2 == 0 {
+			show = false
+		}
+		drawSub(subX, subY, facing, now, show, subY < 518.0)
+		drawHud(oxygen, lives, rescued, carried, now)
+		drawOverlay(state, now)
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

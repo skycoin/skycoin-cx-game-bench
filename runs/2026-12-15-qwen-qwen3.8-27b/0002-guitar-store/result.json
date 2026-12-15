@@ -1,0 +1,32 @@
+{
+  "prompt": "0002-guitar-store",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "openrouter",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Guitar Store! Left/Right arrows: walk. Space: grab a guitar or hand it over.\nMatch the color in the bubble at the counter. Sell $200 before 3 customers walk out!\nMoney: $0   Lives: 3   Served: 0   Wants: waiting\nMoney: $0   Lives: 3   Served: 0   Wants: Red\nGrabbed the Green\nWrong color!",
+    "colors": 256
+  },
+  "wall_seconds": 460.941182363,
+  "rounds": 7,
+  "tool_calls": 6,
+  "tokens_in": 118865,
+  "tokens_out": 96939,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.149568775,
+  "agent_exit": 0,
+  "agent_report": "The game is done and the check passes. I wrote the whole game to /spiffs/game.cx (a guitar-store counter game rendered with the sys/gl immediate-mode drawing), and after fixing one compile error (a one-argument string.Concatenation) it now compiles cleanly.\n\nHow to play: customers walk up to the counter showing a speech-bubble guitar in the color they want; run along the wall of hanging guitars with the left/right arrow keys and press space to grab the matching one, then walk back to the customer and press space to hand it over before their patience bar runs out (a wrong color just annoys them). Each sale earns $10 plus a tip for quick service, and the store gets busier with shorter patience and less time between customers as the day goes on; earn $200 to win the day, and if 3 customers walk out angry you lose and can start a new day with Enter. The text under the canvas shows your money, lives, customers served, and who is currently waiting.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

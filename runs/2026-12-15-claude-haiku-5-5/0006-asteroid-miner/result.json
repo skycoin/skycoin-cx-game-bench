@@ -1,0 +1,32 @@
+{
+  "prompt": "0006-asteroid-miner",
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "ASTEROID MINER\nLeft/Right turn, Up thrusts, Space shoots rocks. Fly into the shiny ore to collect 12.\nBig rocks cost a shield on impact. Enter starts a new game.\nHull hit! Shield left: 2",
+    "colors": 189
+  },
+  "wall_seconds": 126.67511497,
+  "rounds": 7,
+  "tool_calls": 10,
+  "tokens_in": 218977,
+  "tokens_out": 31859,
+  "tokens_cache_read": 7917,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.03790637,
+  "agent_exit": 0,
+  "agent_report": "The game is written to `/spiffs/game.cx` and the check passes.\n\nYou fly the ship with Left and Right to turn and Up to thrust, and Space shoots. Shooting a rock splits it into smaller ones, and the smallest pieces drop shiny ore that you fly into to collect; collect 12 to win. Each collision with a rock costs one of your three shield pips, and losing them all ends the game. Press Enter to start a new game.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

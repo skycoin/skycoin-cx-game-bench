@@ -1,0 +1,32 @@
+{
+  "prompt": "0005-neon-snake",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "NEON SNAKE: arrow keys steer, eat the glowing orbs, enter restarts after a crash.",
+    "colors": 215
+  },
+  "wall_seconds": 48.933998414,
+  "rounds": 2,
+  "tool_calls": 2,
+  "tokens_in": 13122,
+  "tokens_out": 7727,
+  "tokens_cache_read": 2262,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.1039664,
+  "agent_exit": 0,
+  "agent_report": "I wrote the game to `/spiffs/game.cx`, and `check` passes (the file compiles). I haven't played it in a browser, so how it looks and feels is untested.\n\n**How to play:** Steer the glowing snake with the arrow keys and eat the pulsing pink orbs to grow and score. The snake speeds up with every orb. Hitting a wall or your own tail ends the run and flashes the screen red. The score and best score print under the canvas, and pressing Enter starts a new run.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

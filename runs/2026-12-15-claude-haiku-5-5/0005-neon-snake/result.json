@@ -1,0 +1,32 @@
+{
+  "prompt": "0005-neon-snake",
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "NEON SNAKE: arrow keys steer. Eat the pulsing orbs, win at 60. Press enter to start.\nRun started. Eat the orbs to grow. Score: 0\nGAME OVER. Score: 0. Press enter to play again.",
+    "colors": 117
+  },
+  "wall_seconds": 82.273714885,
+  "rounds": 5,
+  "tool_calls": 6,
+  "tokens_in": 93694,
+  "tokens_out": 20961,
+  "tokens_cache_read": 5655,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.019906450000000003,
+  "agent_exit": 0,
+  "agent_report": "The neon snake game is written to `/spiffs/game.cx`, and `check` now passes.\n\nSteer with the arrow keys and eat the pulsing orbs to grow; each orb speeds the snake up slightly. Hitting a wall or your own tail ends the run, and pressing enter starts a new one. Reaching a score of 60 wins the run.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

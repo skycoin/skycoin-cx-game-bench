@@ -1,0 +1,551 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var objX [32]f32
+var objRow [32]i32
+var objLen [32]f32
+var objKind [32]i32
+var objCount i32 = 0
+
+var laneDir [12]i32
+var laneSpeed [12]f32
+
+var duckX f32 = 350.0
+var duckRow i32 = 0
+var bestRow i32 = 0
+var score i32 = 0
+var lives i32 = 5
+var crossings i32 = 0
+var state i32 = 0
+var speedMul f32 = 1.0
+var pendX i32 = 0
+var pendY i32 = 0
+var restartReq bool = false
+var flashTime f32 = 0.0
+var flashKind i32 = 0
+
+func printStatus() {
+	global score, lives, crossings
+	var s str = string.Concatenation("Score: ", i32.str(score))
+	s = string.Concatenation(s, "   Lives: ")
+	s = string.Concatenation(s, i32.str(lives))
+	s = string.Concatenation(s, "   Crossings: ")
+	s = string.Concatenation(s, i32.str(crossings))
+	s = string.Concatenation(s, " of 5")
+	string.PrintLine(s)
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global pendX, pendY, restartReq
+	if action == 1 {
+		if key == 265 {
+			pendX = 0
+			pendY = 1
+		}
+		if key == 264 {
+			pendX = 0
+			pendY = -1
+		}
+		if key == 263 {
+			pendX = -1
+			pendY = 0
+		}
+		if key == 262 {
+			pendX = 1
+			pendY = 0
+		}
+		if key == 257 || key == 32 {
+			restartReq = true
+		}
+	}
+}
+
+func addObj(row i32, x f32, w f32, kind i32) {
+	global objX, objRow, objLen, objKind, objCount
+	objX[objCount] = x
+	objRow[objCount] = row
+	objLen[objCount] = w
+	objKind[objCount] = kind
+	objCount = objCount + 1
+}
+
+func setupLane(row i32, dir i32, speed f32, count i32, w f32, kind i32, phase f32) {
+	global laneDir, laneSpeed
+	laneDir[row] = dir
+	laneSpeed[row] = speed
+	var spacing f32 = 800.0 / i32.f32(count)
+	for k := 0; k < count; k++ {
+		addObj(row, phase+spacing*i32.f32(k), w, kind)
+	}
+}
+
+func initWorld() {
+	global objCount
+	objCount = 0
+	setupLane(1, 1, 90.0, 3, 50.0, 0, 20.0)
+	setupLane(2, -1, 60.0, 2, 115.0, 1, 90.0)
+	setupLane(3, 1, 140.0, 3, 50.0, 0, 60.0)
+	setupLane(4, -1, 80.0, 2, 120.0, 1, 40.0)
+	setupLane(6, 1, 55.0, 3, 120.0, 2, 10.0)
+	setupLane(7, -1, 75.0, 3, 90.0, 2, 100.0)
+	setupLane(8, 1, 40.0, 2, 200.0, 2, 50.0)
+	setupLane(9, -1, 65.0, 3, 110.0, 2, 30.0)
+	setupLane(10, 1, 90.0, 3, 100.0, 2, 150.0)
+}
+
+func laneVel(row i32) (v f32) {
+	global laneDir, laneSpeed, speedMul
+	var m f32 = speedMul
+	if row > 5 {
+		m = 1.0 + (speedMul-1.0)*0.5
+	}
+	v = i32.f32(laneDir[row]) * laneSpeed[row] * m
+}
+
+func moveObjs(dt f32) {
+	global objX, objRow, objCount
+	for i := 0; i < objCount; i++ {
+		var v f32 = laneVel(objRow[i])
+		var x f32 = objX[i] + v*dt
+		if x >= 800.0 {
+			x = x - 800.0
+		}
+		if x < 0.0 {
+			x = x + 800.0
+		}
+		objX[i] = x
+	}
+}
+
+func hit(row i32, a f32, b f32) (h bool) {
+	global objX, objRow, objLen, objCount
+	h = false
+	for i := 0; i < objCount; i++ {
+		if objRow[i] == row {
+			var x f32 = objX[i]
+			var w f32 = objLen[i]
+			if a < x+w && b > x {
+				h = true
+			}
+			if a < x+w-800.0 && b > x-800.0 {
+				h = true
+			}
+		}
+	}
+}
+
+func resetDuck() {
+	global duckX, duckRow, bestRow
+	duckX = 350.0
+	duckRow = 0
+	bestRow = 0
+}
+
+func resetGame() {
+	global score, lives, crossings, speedMul, state, pendX, pendY, flashTime
+	score = 0
+	lives = 5
+	crossings = 0
+	speedMul = 1.0
+	state = 0
+	pendX = 0
+	pendY = 0
+	flashTime = 0.0
+	resetDuck()
+	initWorld()
+	string.PrintLine("A new journey begins! Get the mother duck to her pond.")
+	printStatus()
+}
+
+func loseLife(kind i32) {
+	global lives, state, flashTime, flashKind
+	lives = lives - 1
+	flashTime = 0.6
+	flashKind = kind
+	if kind == 0 {
+		string.PrintLine("Splat! A vehicle hit the duck. Back to the start.")
+	} else {
+		string.PrintLine("Splash! The duck fell in the river. Back to the start.")
+	}
+	if lives <= 0 {
+		state = 2
+		string.PrintLine("GAME OVER. No lives left. Press Enter or Space to try again.")
+	}
+	resetDuck()
+	printStatus()
+}
+
+func tryHop() {
+	global pendX, pendY, duckX, duckRow, bestRow, score
+	if pendX != 0 || pendY != 0 {
+		var nx f32 = duckX + 50.0*i32.f32(pendX)
+		if nx >= 0.0 && nx <= 750.0 {
+			duckX = nx
+		}
+		var nr i32 = duckRow + pendY
+		if nr >= 0 && nr <= 11 {
+			duckRow = nr
+		}
+		if duckRow > bestRow {
+			bestRow = duckRow
+			score = score + 10
+		}
+		pendX = 0
+		pendY = 0
+	}
+}
+
+func checkDuck(dt f32) {
+	global duckX, duckRow, crossings, score, speedMul, state, flashTime, flashKind, lives
+	if duckRow >= 1 && duckRow <= 4 {
+		if hit(duckRow, duckX+10.0, duckX+40.0) {
+			loseLife(0)
+		}
+	} else if duckRow >= 6 && duckRow <= 10 {
+		var c f32 = duckX + 25.0
+		if hit(duckRow, c-3.0, c+3.0) {
+			duckX = duckX + laneVel(duckRow)*dt
+			var c2 f32 = duckX + 25.0
+			if c2 < 0.0 || c2 > 800.0 {
+				loseLife(1)
+			}
+		} else {
+			loseLife(1)
+		}
+	} else if duckRow == 11 {
+		crossings = crossings + 1
+		score = score + 100
+		speedMul = 1.0 + 0.25*i32.f32(crossings)
+		flashTime = 0.6
+		flashKind = 2
+		resetDuck()
+		if crossings >= 5 {
+			state = 1
+			score = score + 50*lives
+			string.PrintLine("YOU WIN! The mother duck and her family are safe at the pond!")
+			printStatus()
+			string.PrintLine("Press Enter or Space to play again.")
+		} else {
+			string.PrintLine("Home at the pond! The traffic gets faster...")
+			printStatus()
+		}
+	}
+}
+
+func rectA(x0 f32, y0 f32, x1 f32, y1 f32, r f32, g f32, b f32, a f32) {
+	gl.Color4f(r, g, b, a)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x0, y0)
+	gl.Vertex2f(x1, y0)
+	gl.Vertex2f(x1, y1)
+	gl.Vertex2f(x0, y1)
+	gl.End()
+}
+
+func rect(x0 f32, y0 f32, x1 f32, y1 f32, r f32, g f32, b f32) {
+	rectA(x0, y0, x1, y1, r, g, b, 1.0)
+}
+
+func ellipse(cx f32, cy f32, rx f32, ry f32, r f32, g f32, b f32) {
+	gl.Color3f(r, g, b)
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for i := 0; i <= 20; i++ {
+		var a f32 = 6.2831853 * i32.f32(i) / 20.0
+		gl.Vertex2f(cx+rx*f32.cos(a), cy+ry*f32.sin(a))
+	}
+	gl.End()
+}
+
+func drawBackground(t f32) {
+	for row := 0; row < 12; row++ {
+		var y f32 = i32.f32(row * 50)
+		if row == 0 || row == 5 {
+			rect(0.0, y, 800.0, y+50.0, 0.22, 0.55, 0.22)
+			for c := 0; c < 16; c++ {
+				var x f32 = i32.f32(c * 50)
+				if (c+row)%2 == 0 {
+					rect(x, y, x+50.0, y+50.0, 0.27, 0.62, 0.26)
+				}
+				if (c*7+row*3)%5 == 0 {
+					ellipse(x+14.0, y+16.0, 3.0, 3.0, 1.0, 1.0, 0.9)
+					ellipse(x+14.0, y+16.0, 1.2, 1.2, 0.95, 0.7, 0.1)
+				}
+				if (c*5+row)%7 == 0 {
+					ellipse(x+36.0, y+34.0, 3.0, 3.0, 1.0, 0.6, 0.8)
+				}
+			}
+		} else if row >= 1 && row <= 4 {
+			rect(0.0, y, 800.0, y+50.0, 0.2, 0.2, 0.24)
+			if row > 1 {
+				for c := 0; c < 16; c++ {
+					var x f32 = i32.f32(c * 50)
+					rect(x+10.0, y-1.5, x+40.0, y+1.5, 0.9, 0.9, 0.9)
+				}
+			}
+			if row == 1 {
+				rect(0.0, y, 800.0, y+2.0, 0.9, 0.75, 0.2)
+			}
+			if row == 4 {
+				rect(0.0, y+48.0, 800.0, y+50.0, 0.9, 0.75, 0.2)
+			}
+		} else if row >= 6 && row <= 10 {
+			if row%2 == 0 {
+				rect(0.0, y, 800.0, y+50.0, 0.1, 0.4, 0.75)
+			} else {
+				rect(0.0, y, 800.0, y+50.0, 0.12, 0.46, 0.82)
+			}
+			for k := 0; k < 6; k++ {
+				var base i32 = (k*140 + row*37) % 800
+				var wx f32 = i32.f32(base) + 20.0*f32.sin(t*1.5+i32.f32(row+k))
+				rectA(wx, y+22.0, wx+36.0, y+25.0, 0.6, 0.85, 1.0, 0.5)
+			}
+		} else {
+			rect(0.0, y, 800.0, y+50.0, 0.15, 0.58, 0.88)
+			for k := 0; k < 5; k++ {
+				var wx f32 = i32.f32(k*170+30) + 15.0*f32.sin(t*1.2+i32.f32(k))
+				rectA(wx, y+8.0, wx+40.0, y+11.0, 0.8, 0.95, 1.0, 0.6)
+			}
+			ellipse(250.0, y+25.0, 20.0, 13.0, 0.2, 0.62, 0.25)
+			ellipse(250.0, y+25.0, 12.0, 7.0, 0.3, 0.72, 0.32)
+			ellipse(400.0, y+27.0, 20.0, 13.0, 0.2, 0.62, 0.25)
+			ellipse(400.0, y+30.0, 5.0, 5.0, 1.0, 0.6, 0.8)
+			ellipse(550.0, y+25.0, 20.0, 13.0, 0.2, 0.62, 0.25)
+			ellipse(550.0, y+25.0, 12.0, 7.0, 0.3, 0.72, 0.32)
+		}
+	}
+}
+
+func fp(x f32, w f32, dir i32, off f32) (p f32) {
+	if dir > 0 {
+		p = x + w - off
+	} else {
+		p = x + off
+	}
+}
+
+func drawObj(x f32, row i32, w f32, kind i32, dir i32, idx i32) {
+	var y f32 = i32.f32(row * 50)
+	if kind == 2 {
+		rect(x, y+6.0, x+w, y+44.0, 0.42, 0.26, 0.1)
+		rect(x, y+28.0, x+w, y+44.0, 0.5, 0.32, 0.14)
+		rect(x+4.0, y+14.0, x+w-4.0, y+17.0, 0.3, 0.18, 0.07)
+		var n i32 = f32.i32(w / 40.0)
+		for k := 1; k < n; k++ {
+			var sx f32 = x + 40.0*i32.f32(k)
+			rect(sx, y+20.0, sx+14.0, y+22.0, 0.32, 0.2, 0.08)
+		}
+		ellipse(x+3.0, y+25.0, 6.0, 19.0, 0.75, 0.55, 0.3)
+		ellipse(x+w-3.0, y+25.0, 6.0, 19.0, 0.75, 0.55, 0.3)
+		ellipse(x+3.0, y+25.0, 2.5, 8.0, 0.55, 0.36, 0.16)
+		ellipse(x+w-3.0, y+25.0, 2.5, 8.0, 0.55, 0.36, 0.16)
+	} else if kind == 0 {
+		var cr f32 = 0.85
+		var cg f32 = 0.15
+		var cb f32 = 0.15
+		var m i32 = idx % 4
+		if m == 1 {
+			cr = 0.15
+			cg = 0.4
+			cb = 0.85
+		} else if m == 2 {
+			cr = 0.95
+			cg = 0.75
+			cb = 0.1
+		} else if m == 3 {
+			cr = 0.2
+			cg = 0.7
+			cb = 0.35
+		}
+		rect(fp(x, w, dir, 8.0), y+5.0, fp(x, w, dir, 18.0), y+9.0, 0.05, 0.05, 0.05)
+		rect(fp(x, w, dir, 8.0), y+41.0, fp(x, w, dir, 18.0), y+45.0, 0.05, 0.05, 0.05)
+		rect(fp(x, w, dir, w-18.0), y+5.0, fp(x, w, dir, w-8.0), y+9.0, 0.05, 0.05, 0.05)
+		rect(fp(x, w, dir, w-18.0), y+41.0, fp(x, w, dir, w-8.0), y+45.0, 0.05, 0.05, 0.05)
+		rect(fp(x, w, dir, 2.0), y+8.0, fp(x, w, dir, w-2.0), y+42.0, cr, cg, cb)
+		rect(fp(x, w, dir, 16.0), y+13.0, fp(x, w, dir, w-14.0), y+37.0, cr*0.75, cg*0.75, cb*0.75)
+		rect(fp(x, w, dir, 9.0), y+13.0, fp(x, w, dir, 16.0), y+37.0, 0.6, 0.85, 1.0)
+		rect(fp(x, w, dir, w-14.0), y+14.0, fp(x, w, dir, w-10.0), y+36.0, 0.4, 0.6, 0.75)
+		rect(fp(x, w, dir, 0.0), y+10.0, fp(x, w, dir, 4.0), y+16.0, 1.0, 1.0, 0.6)
+		rect(fp(x, w, dir, 0.0), y+34.0, fp(x, w, dir, 4.0), y+40.0, 1.0, 1.0, 0.6)
+		rect(fp(x, w, dir, w-3.0), y+10.0, fp(x, w, dir, w), y+16.0, 0.9, 0.1, 0.1)
+		rect(fp(x, w, dir, w-3.0), y+34.0, fp(x, w, dir, w), y+40.0, 0.9, 0.1, 0.1)
+	} else {
+		var tr f32 = 0.9
+		var tg f32 = 0.9
+		var tb f32 = 0.92
+		if idx%2 == 1 {
+			tr = 0.88
+			tg = 0.5
+			tb = 0.15
+		}
+		rect(fp(x, w, dir, 8.0), y+2.0, fp(x, w, dir, 20.0), y+6.0, 0.05, 0.05, 0.05)
+		rect(fp(x, w, dir, 8.0), y+44.0, fp(x, w, dir, 20.0), y+48.0, 0.05, 0.05, 0.05)
+		rect(fp(x, w, dir, w-32.0), y+2.0, fp(x, w, dir, w-18.0), y+6.0, 0.05, 0.05, 0.05)
+		rect(fp(x, w, dir, w-32.0), y+44.0, fp(x, w, dir, w-18.0), y+48.0, 0.05, 0.05, 0.05)
+		rect(fp(x, w, dir, 34.0), y+5.0, fp(x, w, dir, w), y+45.0, tr, tg, tb)
+		rect(fp(x, w, dir, 34.0), y+5.0, fp(x, w, dir, w), y+8.0, tr*0.7, tg*0.7, tb*0.7)
+		rect(fp(x, w, dir, 34.0), y+42.0, fp(x, w, dir, w), y+45.0, tr*0.7, tg*0.7, tb*0.7)
+		rect(fp(x, w, dir, 0.0), y+8.0, fp(x, w, dir, 32.0), y+42.0, 0.7, 0.15, 0.15)
+		rect(fp(x, w, dir, 5.0), y+13.0, fp(x, w, dir, 13.0), y+37.0, 0.6, 0.85, 1.0)
+		rect(fp(x, w, dir, 0.0), y+10.0, fp(x, w, dir, 3.0), y+16.0, 1.0, 1.0, 0.6)
+		rect(fp(x, w, dir, 0.0), y+34.0, fp(x, w, dir, 3.0), y+40.0, 1.0, 1.0, 0.6)
+	}
+}
+
+func drawObjs() {
+	global objX, objRow, objLen, objKind, objCount, laneDir
+	for i := 0; i < objCount; i++ {
+		var x f32 = objX[i]
+		drawObj(x, objRow[i], objLen[i], objKind[i], laneDir[objRow[i]], i)
+		if x+objLen[i] > 800.0 {
+			drawObj(x-800.0, objRow[i], objLen[i], objKind[i], laneDir[objRow[i]], i)
+		}
+	}
+}
+
+func drawDuck(t f32) {
+	global duckX, duckRow
+	var cx f32 = duckX + 25.0
+	var cy f32 = i32.f32(duckRow*50) + 25.0 + 1.5*f32.sin(t*8.0)
+	rectA(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+	ellipse(cx+2.0, cy-8.0, 17.0, 10.0, 0.0, 0.0, 0.0)
+	ellipse(cx, cy-4.0, 15.0, 15.0, 0.62, 0.42, 0.22)
+	ellipse(cx, cy-8.0, 11.0, 9.0, 0.5, 0.33, 0.16)
+	ellipse(cx-9.0, cy-6.0, 5.0, 9.0, 0.4, 0.27, 0.12)
+	ellipse(cx+9.0, cy-6.0, 5.0, 9.0, 0.4, 0.27, 0.12)
+	gl.Color3f(0.55, 0.38, 0.2)
+	gl.Begin(gl.TRIANGLES)
+	gl.Vertex2f(cx-6.0, cy-14.0)
+	gl.Vertex2f(cx+6.0, cy-14.0)
+	gl.Vertex2f(cx, cy-22.0)
+	gl.End()
+	ellipse(cx, cy+7.0, 9.0, 4.0, 1.0, 1.0, 1.0)
+	ellipse(cx, cy+13.0, 9.0, 9.0, 0.08, 0.5, 0.25)
+	gl.Color3f(1.0, 0.6, 0.1)
+	gl.Begin(gl.TRIANGLES)
+	gl.Vertex2f(cx-5.0, cy+17.0)
+	gl.Vertex2f(cx+5.0, cy+17.0)
+	gl.Vertex2f(cx, cy+24.0)
+	gl.End()
+	ellipse(cx-4.0, cy+14.0, 2.2, 2.2, 1.0, 1.0, 1.0)
+	ellipse(cx+4.0, cy+14.0, 2.2, 2.2, 1.0, 1.0, 1.0)
+	ellipse(cx-4.0, cy+14.0, 1.1, 1.1, 0.0, 0.0, 0.0)
+	ellipse(cx+4.0, cy+14.0, 1.1, 1.1, 0.0, 0.0, 0.0)
+}
+
+func drawHud() {
+	global lives, crossings
+	for i := 0; i < lives; i++ {
+		var x f32 = 25.0 + 32.0*i32.f32(i)
+		ellipse(x, 572.0, 11.0, 9.0, 1.0, 0.85, 0.2)
+		ellipse(x+8.0, 582.0, 6.0, 6.0, 1.0, 0.85, 0.2)
+		ellipse(x+12.0, 582.0, 3.0, 2.0, 1.0, 0.5, 0.1)
+	}
+	for i := 0; i < 5; i++ {
+		var x f32 = 580.0 + 40.0*i32.f32(i)
+		ellipse(x, 575.0, 14.0, 14.0, 1.0, 1.0, 1.0)
+		if i < crossings {
+			ellipse(x, 575.0, 10.0, 10.0, 1.0, 0.8, 0.1)
+		} else {
+			ellipse(x, 575.0, 10.0, 10.0, 0.1, 0.4, 0.7)
+		}
+	}
+}
+
+func drawOverlay(t f32) {
+	global state, flashTime, flashKind
+	if flashTime > 0.0 {
+		if flashKind == 0 {
+			rectA(0.0, 0.0, 800.0, 600.0, 1.0, 0.1, 0.1, flashTime*0.6)
+		} else if flashKind == 1 {
+			rectA(0.0, 0.0, 800.0, 600.0, 0.2, 0.5, 1.0, flashTime*0.6)
+		} else {
+			rectA(0.0, 0.0, 800.0, 600.0, 1.0, 0.9, 0.3, flashTime*0.6)
+		}
+	}
+	if state != 0 {
+		rectA(0.0, 0.0, 800.0, 600.0, 0.0, 0.0, 0.0, 0.6)
+		var pulse f32 = 6.0 * f32.sin(t*4.0)
+		if state == 1 {
+			rect(190.0, 210.0, 610.0, 390.0, 1.0, 0.85, 0.2)
+			rect(200.0, 220.0, 600.0, 380.0, 0.1, 0.5, 0.25)
+			for i := 0; i < 5; i++ {
+				var x f32 = 280.0 + 60.0*i32.f32(i)
+				ellipse(x, 300.0+pulse, 18.0, 18.0, 1.0, 0.85, 0.2)
+				ellipse(x, 300.0+pulse, 9.0, 9.0, 1.0, 1.0, 0.7)
+			}
+		} else {
+			rect(190.0, 210.0, 610.0, 390.0, 0.9, 0.2, 0.2)
+			rect(200.0, 220.0, 600.0, 380.0, 0.25, 0.05, 0.08)
+			gl.Color3f(1.0, 0.3, 0.3)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(350.0, 270.0)
+			gl.Vertex2f(365.0, 270.0)
+			gl.Vertex2f(450.0, 330.0)
+			gl.Vertex2f(435.0, 330.0)
+			gl.Vertex2f(435.0, 270.0)
+			gl.Vertex2f(450.0, 270.0)
+			gl.Vertex2f(365.0, 330.0)
+			gl.Vertex2f(350.0, 330.0)
+			gl.End()
+		}
+	}
+}
+
+func main() {
+	global restartReq, state, flashTime
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Mother Duck Crossing")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	initWorld()
+	string.PrintLine("MOTHER DUCK CROSSING")
+	string.PrintLine("Arrow keys: hop one step. Cross the road, then hop on the logs over the river to the pond at the top.")
+	string.PrintLine("Cars and rivers are deadly. Reach the pond 5 times to win. You have 5 lives. Each crossing speeds up the traffic.")
+	printStatus()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.05 {
+			delta = 0.05
+		}
+		if restartReq {
+			restartReq = false
+			if state != 0 {
+				resetGame()
+			}
+		}
+		if flashTime > 0.0 {
+			flashTime = flashTime - delta
+		}
+		moveObjs(delta)
+		if state == 0 {
+			tryHop()
+			checkDuck(delta)
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.0, 0.0, 0.1, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		drawBackground(now)
+		drawObjs()
+		drawDuck(now)
+		drawHud()
+		drawOverlay(now)
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

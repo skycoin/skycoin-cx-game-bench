@@ -1,0 +1,32 @@
+{
+  "prompt": "0008-duck-crossing",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "MOTHER DUCK CROSSING\nArrow keys: hop one step. Cross the road, then hop on the logs over the river to the pond at the top.\nCars and rivers are deadly. Reach the pond 5 times to win. You have 5 lives. Each crossing speeds up the traffic.\nScore: 0   Lives: 5   Crossings: 0 of 5\nSplat! A vehicle hit the duck. Back to the start.\nScore: 10   Lives: 4   Crossings: 0 of 5\nSplat! A vehicle hit the duck. Back to the start.\nScore: 20   Lives: 3   Crossings: 0 of 5",
+    "colors": 256
+  },
+  "wall_seconds": 144.262213269,
+  "rounds": 3,
+  "tool_calls": 2,
+  "tokens_in": 50876,
+  "tokens_out": 21611,
+  "tokens_cache_read": 3393,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.3185406,
+  "agent_exit": 0,
+  "agent_report": "The game is in `/spiffs/game.cx`, and `check` passes: it compiles with the page's CX. I haven't played it in a browser, so how it feels to play is untested.\n\n**How to play:** Hop the mother duck one step at a time with the arrow keys. Get her across the four road lanes, avoiding cars and trucks, then hop from log to log over the river to the pond at the top. A hit or a splash sends her back to the start and costs one of your 5 lives. Each crossing makes the traffic faster, and 5 crossings win the game. When the game ends, press Enter or Space to restart.\n\nScore and lives are printed under the canvas. The same information is drawn on the canvas: lives as little ducks at the bottom left, and crossings as gold dots at the bottom right.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

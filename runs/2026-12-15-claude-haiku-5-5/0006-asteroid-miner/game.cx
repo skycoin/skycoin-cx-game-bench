@@ -1,0 +1,567 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var leftHeld bool
+var rightHeld bool
+var upHeld bool
+var fireHeld bool
+var restartReq bool
+
+var shX f32 = 400.0
+var shY f32 = 300.0
+var shVX f32 = 0.0
+var shVY f32 = 0.0
+var shAng f32 = 0.0
+var fireCool f32 = 0.0
+var invuln f32 = 0.0
+var shield i32 = 3
+var ore i32 = 0
+var state i32 = 1
+var spawnTimer f32 = 3.0
+
+var shownShield i32 = 3
+var shownOre i32 = 0
+var shownState i32 = 1
+
+var rkX [60]f32
+var rkY [60]f32
+var rkVX [60]f32
+var rkVY [60]f32
+var rkSize [60]i32
+var rkOn [60]i32
+
+var bX [24]f32
+var bY [24]f32
+var bVX [24]f32
+var bVY [24]f32
+var bLife [24]f32
+
+var oX [30]f32
+var oY [30]f32
+var oVX [30]f32
+var oVY [30]f32
+var oLife [30]f32
+
+var stX [80]f32
+var stY [80]f32
+var stB [80]f32
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global leftHeld, rightHeld, upHeld, fireHeld, restartReq
+	if key == 263 {
+		leftHeld = action != 0
+	}
+	if key == 262 {
+		rightHeld = action != 0
+	}
+	if key == 265 {
+		upHeld = action != 0
+	}
+	if key == 32 {
+		fireHeld = action != 0
+	}
+	if key == 257 && action == 1 {
+		restartReq = true
+	}
+}
+
+func wrapX(x f32) (r f32) {
+	r = x
+	if r < 0.0 {
+		r = r + 800.0
+	}
+	if r >= 800.0 {
+		r = r - 800.0
+	}
+}
+
+func wrapY(y f32) (r f32) {
+	r = y
+	if r < 0.0 {
+		r = r + 600.0
+	}
+	if r >= 600.0 {
+		r = r - 600.0
+	}
+}
+
+func randF(lo f32, hi f32) (r f32) {
+	r = lo + (hi-lo)*i32.f32(i32.rand(0, 1000))/1000.0
+}
+
+func rockR(size i32) (r f32) {
+	if size == 3 {
+		r = 42.0
+	} else if size == 2 {
+		r = 26.0
+	} else {
+		r = 14.0
+	}
+}
+
+func addRock(x f32, y f32, vx f32, vy f32, size i32) {
+	global rkX, rkY, rkVX, rkVY, rkSize, rkOn
+	for i := 0; i < 60; i++ {
+		if rkOn[i] == 0 {
+			rkOn[i] = 1
+			rkX[i] = x
+			rkY[i] = y
+			rkVX[i] = vx
+			rkVY[i] = vy
+			rkSize[i] = size
+			break
+		}
+	}
+}
+
+func spawnBig() {
+	var x f32 = 0.0
+	var y f32 = 0.0
+	side := i32.rand(0, 4)
+	if side == 0 {
+		x = 0.0
+		y = randF(0.0, 600.0)
+	} else if side == 1 {
+		x = 800.0
+		y = randF(0.0, 600.0)
+	} else if side == 2 {
+		x = randF(0.0, 800.0)
+		y = 0.0
+	} else {
+		x = randF(0.0, 800.0)
+		y = 600.0
+	}
+	addRock(x, y, randF(-40.0, 40.0), randF(-40.0, 40.0), 3)
+}
+
+func addBullet(x f32, y f32, vx f32, vy f32) {
+	global bX, bY, bVX, bVY, bLife
+	for i := 0; i < 24; i++ {
+		if bLife[i] <= 0.0 {
+			bX[i] = x
+			bY[i] = y
+			bVX[i] = vx
+			bVY[i] = vy
+			bLife[i] = 1.0
+			break
+		}
+	}
+}
+
+func addOre(x f32, y f32, vx f32, vy f32) {
+	global oX, oY, oVX, oVY, oLife
+	for i := 0; i < 30; i++ {
+		if oLife[i] <= 0.0 {
+			oX[i] = x
+			oY[i] = y
+			oVX[i] = vx
+			oVY[i] = vy
+			oLife[i] = 20.0
+			break
+		}
+	}
+}
+
+func initStars() {
+	global stX, stY, stB
+	for i := 0; i < 80; i++ {
+		stX[i] = randF(0.0, 800.0)
+		stY[i] = randF(0.0, 600.0)
+		stB[i] = randF(0.3, 1.0)
+	}
+}
+
+func resetGame() {
+	global shX, shY, shVX, shVY, shAng, fireCool, invuln, shield, ore, state, spawnTimer, rkOn, bLife, oLife
+	shX = 400.0
+	shY = 300.0
+	shVX = 0.0
+	shVY = 0.0
+	shAng = 0.0
+	fireCool = 0.0
+	invuln = 2.0
+	shield = 3
+	ore = 0
+	state = 1
+	spawnTimer = 3.0
+	for i := 0; i < 60; i++ {
+		rkOn[i] = 0
+	}
+	for i := 0; i < 24; i++ {
+		bLife[i] = 0.0
+	}
+	for i := 0; i < 30; i++ {
+		oLife[i] = 0.0
+	}
+	for i := 0; i < 6; i++ {
+		spawnBig()
+	}
+}
+
+func updateShip(dt f32) {
+	global shX, shY, shVX, shVY, shAng, fireCool, invuln, leftHeld, rightHeld, upHeld, fireHeld
+	if leftHeld {
+		shAng = shAng + 3.5*dt
+	}
+	if rightHeld {
+		shAng = shAng - 3.5*dt
+	}
+	var dx f32 = 0.0 - f32.sin(shAng)
+	var dy f32 = f32.cos(shAng)
+	if upHeld {
+		shVX = shVX + dx*260.0*dt
+		shVY = shVY + dy*260.0*dt
+	}
+	shVX = shVX * (1.0 - 0.15*dt)
+	shVY = shVY * (1.0 - 0.15*dt)
+	shX = wrapX(shX + shVX*dt)
+	shY = wrapY(shY + shVY*dt)
+	if fireCool > 0.0 {
+		fireCool = fireCool - dt
+	}
+	if invuln > 0.0 {
+		invuln = invuln - dt
+	}
+	if fireHeld && fireCool <= 0.0 {
+		addBullet(shX+dx*18.0, shY+dy*18.0, shVX+dx*520.0, shVY+dy*520.0)
+		fireCool = 0.22
+	}
+}
+
+func updateBullets(dt f32) {
+	global bX, bY, bVX, bVY, bLife
+	for i := 0; i < 24; i++ {
+		if bLife[i] > 0.0 {
+			bLife[i] = bLife[i] - dt
+			bX[i] = wrapX(bX[i] + bVX[i]*dt)
+			bY[i] = wrapY(bY[i] + bVY[i]*dt)
+		}
+	}
+}
+
+func updateRocks(dt f32) {
+	global rkX, rkY, rkVX, rkVY, rkOn
+	for i := 0; i < 60; i++ {
+		if rkOn[i] == 1 {
+			rkX[i] = wrapX(rkX[i] + rkVX[i]*dt)
+			rkY[i] = wrapY(rkY[i] + rkVY[i]*dt)
+		}
+	}
+}
+
+func updateOre(dt f32) {
+	global oX, oY, oVX, oVY, oLife, shX, shY
+	for i := 0; i < 30; i++ {
+		if oLife[i] > 0.0 {
+			oLife[i] = oLife[i] - dt
+			dx := shX - oX[i]
+			dy := shY - oY[i]
+			if dx*dx+dy*dy < 14400.0 {
+				oVX[i] = oVX[i] + dx*1.2*dt
+				oVY[i] = oVY[i] + dy*1.2*dt
+			}
+			oVX[i] = oVX[i] * (1.0 - 0.8*dt)
+			oVY[i] = oVY[i] * (1.0 - 0.8*dt)
+			oX[i] = wrapX(oX[i] + oVX[i]*dt)
+			oY[i] = wrapY(oY[i] + oVY[i]*dt)
+		}
+	}
+}
+
+func bulletHits() {
+	global bX, bY, bLife, rkX, rkY, rkVX, rkVY, rkSize, rkOn
+	for i := 0; i < 24; i++ {
+		if bLife[i] > 0.0 {
+			for j := 0; j < 60; j++ {
+				if rkOn[j] == 1 {
+					dx := bX[i] - rkX[j]
+					dy := bY[i] - rkY[j]
+					rr := rockR(rkSize[j]) + 2.0
+					if dx*dx+dy*dy < rr*rr {
+						bLife[i] = 0.0
+						size := rkSize[j]
+						px := rkX[j]
+						py := rkY[j]
+						pvx := rkVX[j]
+						pvy := rkVY[j]
+						rkOn[j] = 0
+						if size > 1 {
+							addRock(px, py, pvx+randF(-60.0, 60.0), pvy+randF(-60.0, 60.0), size-1)
+							addRock(px, py, pvx+randF(-60.0, 60.0), pvy+randF(-60.0, 60.0), size-1)
+						} else {
+							addOre(px, py, randF(-12.0, 12.0), randF(-12.0, 12.0))
+						}
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
+func shipRockCollide() {
+	global shX, shY, shVX, shVY, invuln, shield, state, rkX, rkY, rkVX, rkVY, rkSize, rkOn
+	if invuln <= 0.0 {
+		for j := 0; j < 60; j++ {
+			if rkOn[j] == 1 {
+				dx := shX - rkX[j]
+				dy := shY - rkY[j]
+				rr := rockR(rkSize[j]) + 12.0
+				if dx*dx+dy*dy < rr*rr {
+					shield = shield - 1
+					invuln = 1.5
+					shVX = shVX + dx*1.5
+					shVY = shVY + dy*1.5
+					rkVX[j] = rkVX[j] - dx*0.8
+					rkVY[j] = rkVY[j] - dy*0.8
+					if shield <= 0 {
+						state = 2
+					}
+					break
+				}
+			}
+		}
+	}
+}
+
+func pickOre() {
+	global oX, oY, oLife, ore, state, shX, shY
+	for i := 0; i < 30; i++ {
+		if oLife[i] > 0.0 {
+			dx := shX - oX[i]
+			dy := shY - oY[i]
+			if dx*dx+dy*dy < 900.0 {
+				oLife[i] = 0.0
+				ore = ore + 1
+				if ore >= 12 {
+					state = 3
+				}
+			}
+		}
+	}
+}
+
+func drawStars() {
+	global stX, stY, stB
+	gl.Begin(gl.QUADS)
+	for i := 0; i < 80; i++ {
+		gl.Color3f(stB[i], stB[i], stB[i]+0.1)
+		gl.Vertex2f(stX[i], stY[i])
+		gl.Vertex2f(stX[i]+2.0, stY[i])
+		gl.Vertex2f(stX[i]+2.0, stY[i]+2.0)
+		gl.Vertex2f(stX[i], stY[i]+2.0)
+	}
+	gl.End()
+}
+
+func drawRocks() {
+	global rkX, rkY, rkSize, rkOn
+	for i := 0; i < 60; i++ {
+		if rkOn[i] == 1 {
+			var r f32 = rockR(rkSize[i])
+			var cx f32 = rkX[i]
+			var cy f32 = rkY[i]
+			gl.Color3f(0.55, 0.5, 0.45)
+			gl.Begin(gl.TRIANGLE_FAN)
+			gl.Vertex2f(cx, cy)
+			for k := 0; k <= 12; k++ {
+				var a f32 = i32.f32(k) * 0.5236
+				var w f32 = r * (1.0 + 0.12*f32.sin(i32.f32(k)*2.0+i32.f32(i)))
+				gl.Vertex2f(cx+w*f32.cos(a), cy+w*f32.sin(a))
+			}
+			gl.End()
+		}
+	}
+}
+
+func drawBullets() {
+	global bX, bY, bLife
+	for i := 0; i < 24; i++ {
+		if bLife[i] > 0.0 {
+			gl.Begin(gl.QUADS)
+			gl.Color3f(1.0, 0.9, 0.3)
+			gl.Vertex2f(bX[i]-2.0, bY[i]-2.0)
+			gl.Vertex2f(bX[i]+2.0, bY[i]-2.0)
+			gl.Vertex2f(bX[i]+2.0, bY[i]+2.0)
+			gl.Vertex2f(bX[i]-2.0, bY[i]+2.0)
+			gl.End()
+		}
+	}
+}
+
+func drawOre() {
+	global oX, oY, oLife
+	for i := 0; i < 30; i++ {
+		if oLife[i] > 0.0 {
+			gl.Begin(gl.QUADS)
+			gl.Color3f(0.3, 0.95, 0.85)
+			gl.Vertex2f(oX[i], oY[i]+8.0)
+			gl.Vertex2f(oX[i]+6.0, oY[i])
+			gl.Vertex2f(oX[i], oY[i]-8.0)
+			gl.Vertex2f(oX[i]-6.0, oY[i])
+			gl.End()
+			gl.Begin(gl.QUADS)
+			gl.Color3f(1.0, 1.0, 1.0)
+			gl.Vertex2f(oX[i], oY[i]+3.0)
+			gl.Vertex2f(oX[i]+2.0, oY[i])
+			gl.Vertex2f(oX[i], oY[i]-3.0)
+			gl.Vertex2f(oX[i]-2.0, oY[i])
+			gl.End()
+		}
+	}
+}
+
+func drawShip(x f32, y f32, ang f32, shielded bool, thrust bool) {
+	var dx f32 = 0.0 - f32.sin(ang)
+	var dy f32 = f32.cos(ang)
+	var px f32 = f32.cos(ang)
+	var py f32 = f32.sin(ang)
+	if shielded {
+		gl.Color4f(0.3, 0.6, 1.0, 0.3)
+		gl.Begin(gl.TRIANGLE_FAN)
+		gl.Vertex2f(x, y)
+		for k := 0; k <= 16; k++ {
+			var a f32 = i32.f32(k) * 0.3927
+			gl.Vertex2f(x+22.0*f32.cos(a), y+22.0*f32.sin(a))
+		}
+		gl.End()
+	}
+	if thrust {
+		gl.Begin(gl.TRIANGLES)
+		gl.Color3f(1.0, 0.55, 0.1)
+		gl.Vertex2f(x-dx*10.0+px*4.0, y-dy*10.0+py*4.0)
+		gl.Vertex2f(x-dx*10.0-px*4.0, y-dy*10.0-py*4.0)
+		gl.Vertex2f(x-dx*24.0, y-dy*24.0)
+		gl.End()
+	}
+	gl.Begin(gl.TRIANGLES)
+	gl.Color3f(0.6, 0.9, 1.0)
+	gl.Vertex2f(x+dx*16.0, y+dy*16.0)
+	gl.Vertex2f(x-dx*10.0+px*9.0, y-dy*10.0+py*9.0)
+	gl.Vertex2f(x-dx*10.0-px*9.0, y-dy*10.0-py*9.0)
+	gl.End()
+}
+
+func drawRect(x0 f32, y0 f32, x1 f32, y1 f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x0, y0)
+	gl.Vertex2f(x1, y0)
+	gl.Vertex2f(x1, y1)
+	gl.Vertex2f(x0, y1)
+	gl.End()
+}
+
+func drawHUD(hull i32, mined i32, phase i32) {
+	for i := 0; i < 3; i++ {
+		if i < hull {
+			gl.Color3f(0.2, 1.0, 0.4)
+		} else {
+			gl.Color3f(0.25, 0.25, 0.3)
+		}
+		var x0 f32 = 20.0 + i32.f32(i)*30.0
+		drawRect(x0, 572.0, x0+22.0, 586.0)
+	}
+	gl.Color3f(0.2, 0.2, 0.25)
+	drawRect(20.0, 548.0, 260.0, 560.0)
+	var w f32 = i32.f32(mined) * 20.0
+	gl.Color3f(0.4, 1.0, 0.9)
+	drawRect(20.0, 548.0, 20.0+w, 560.0)
+	if phase == 2 {
+		gl.Color4f(0.6, 0.0, 0.0, 0.45)
+		drawRect(0.0, 0.0, 800.0, 600.0)
+	}
+	if phase == 3 {
+		gl.Color4f(0.0, 0.5, 0.2, 0.35)
+		drawRect(0.0, 0.0, 800.0, 600.0)
+	}
+}
+
+func main() {
+	global restartReq, state, spawnTimer, shownShield, shownOre, shownState, shield, ore, shX, shY, shAng, invuln, upHeld
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Asteroid Miner")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	initStars()
+	resetGame()
+	shownShield = shield
+	shownOre = ore
+	shownState = state
+	string.PrintLine("ASTEROID MINER")
+	string.PrintLine("Left/Right turn, Up thrusts, Space shoots rocks. Fly into the shiny ore to collect 12.")
+	string.PrintLine("Big rocks cost a shield on impact. Enter starts a new game.")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var dt f32 = now - lastTime
+		lastTime = now
+		if dt > 0.05 {
+			dt = 0.05
+		}
+		if restartReq {
+			restartReq = false
+			if state != 1 {
+				resetGame()
+				shownShield = shield
+				shownOre = ore
+				shownState = state
+				string.PrintLine("New game. Good luck.")
+			}
+		}
+		if state == 1 {
+			updateShip(dt)
+			updateBullets(dt)
+			updateRocks(dt)
+			updateOre(dt)
+			bulletHits()
+			shipRockCollide()
+			pickOre()
+			spawnTimer = spawnTimer - dt
+			if spawnTimer <= 0.0 {
+				spawnBig()
+				spawnTimer = 5.0
+			}
+		}
+		if shield != shownShield {
+			shownShield = shield
+			string.PrintLine(string.Concatenation("Hull hit! Shield left: ", i32.str(shield)))
+		}
+		if ore != shownOre {
+			shownOre = ore
+			string.PrintLine(string.Concatenation("Ore collected: ", string.Concatenation(i32.str(ore), " of 12")))
+		}
+		if state != shownState {
+			shownState = state
+			if state == 2 {
+				string.PrintLine("Your shield is gone. Press Enter to start again.")
+			}
+			if state == 3 {
+				string.PrintLine("You mined 12 ore and win! Press Enter to play again.")
+			}
+		}
+
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.01, 0.01, 0.05, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		drawStars()
+		drawOre()
+		drawRocks()
+		drawBullets()
+		drawShip(shX, shY, shAng, invuln > 0.0, upHeld && state == 1)
+		drawHUD(shield, ore, state)
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

@@ -1,0 +1,32 @@
+{
+  "prompt": "0005-neon-snake",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "openrouter",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "NEON SNAKE | Arrows steer, Enter starts | Eat 30 orbs to win\nGo! Arrow keys steer. Eat 30 orbs to win.\nGAME OVER! Score 0 | Best 0 | Press Enter\nGo! Arrow keys steer. Eat 30 orbs to win.\nGAME OVER! Score 0 | Best 0 | Press Enter",
+    "colors": 146
+  },
+  "wall_seconds": 142.583594794,
+  "rounds": 3,
+  "tool_calls": 2,
+  "tokens_in": 18216,
+  "tokens_out": 31726,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.04822656000000001,
+  "agent_exit": 0,
+  "agent_report": "Done — the game compiled and passed the check on the first run.\n\n**Neon Snake** is in `/spiffs/game.cx`: a glowing green serpent on a dark cyan grid, with a fading mint trail, a pulsing pink orb to eat, and a bright two-eyed head. Press an arrow key (or Enter) to start; steer with the arrows, each orb is worth 10 points and nudges the snake a little faster. Eat 30 orbs to win — hit a wall or your own tail and it's game over, then press Enter to run it back.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

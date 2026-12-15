@@ -1,0 +1,30 @@
+{
+  "prompt": "0001-scary-bowling",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "fail",
+    "detail": "game.cx is missing"
+  },
+  "test": {
+    "status": "not-run",
+    "detail": "no game.cx"
+  },
+  "wall_seconds": 302.752951242,
+  "rounds": 2,
+  "tool_calls": 1,
+  "tokens_in": 2731,
+  "tokens_out": 218,
+  "tokens_cache_read": 1131,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.0078682,
+  "agent_exit": 1,
+  "agent_report": "Sorry, I encountered an error.",
+  "files": {
+    "trace": "trace.tape.gz"
+  }
+}
