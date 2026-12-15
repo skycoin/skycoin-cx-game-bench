@@ -9,7 +9,7 @@
   "test": {
     "status": "pass",
     "detail": "Midnight at the abandoned alley. Left and right aim, hold space for power, let go to bowl.\nFrame 1\nSTRIKE! The skeletons scatter. Score: 20\nFrame 2",
-    "colors": 76
+    "colors": 256
   },
   "wall_seconds": 0,
   "rounds": 0,

@@ -61,7 +61,7 @@ func benchRun(args []string) error {
 	flags.StringVar(&s.agentFolder, "agent", "", "the t0-cx-agent-cx folder, default the one of the skycoin-cx-agents module go.mod pins")
 	flags.StringVar(&s.listen, "listen", "127.0.0.1:0", "the loopback address of backendstore serve")
 	flags.Float64Var(&s.maxCostUSD, "max-cost-usd", 3, "stop before the next prompt once the run has cost more than this, 0 for no limit")
-	flags.IntVar(&s.maxReplyTokens, "max-reply-tokens", 16000, "max_tokens of every model request")
+	flags.IntVar(&s.maxReplyTokens, "max-reply-tokens", 32000, "max_tokens of every model request")
 	flags.DurationVar(&s.agentTimeout, "agent-timeout", 20*time.Minute, "the longest one prompt may run")
 	if err := flags.Parse(args); err != nil {
 		return err
