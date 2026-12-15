@@ -61,7 +61,7 @@ func benchRun(args []string) error {
 	flags.StringVar(&s.agentFolder, "agent", "", "the t0-cx-agent-cx folder, default the one of the skycoin-cx-agents module go.mod pins")
 	flags.StringVar(&s.listen, "listen", "127.0.0.1:0", "the loopback address of backendstore serve")
 	flags.Float64Var(&s.maxCostUSD, "max-cost-usd", 3, "stop before the next prompt once the run has cost more than this, 0 for no limit")
-	flags.IntVar(&s.maxReplyTokens, "max-reply-tokens", 32000, "max_tokens of every model request")
+	flags.IntVar(&s.maxReplyTokens, "max-reply-tokens", 64000, "max_tokens of every model request")
 	flags.DurationVar(&s.agentTimeout, "agent-timeout", 20*time.Minute, "the longest one prompt may run")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -156,7 +156,7 @@ func taskText(guide, prompt string) string {
 }
 
 func (s *benchSettings) promptRun(name, guide, prompt, apiKey, dir string) (Result, error) {
-	r := Result{Prompt: name, Model: s.model, Provider: s.provider, Agent: "cx-agent", AgentVersion: agentModuleVersion(), Date: s.date, Test: CheckStatus{Status: statusNotRun}}
+	r := Result{Prompt: name, Model: s.model, Provider: s.provider, Agent: "cx-agent", AgentVersion: agentModuleVersion(), Date: s.date, MaxReplyTokens: s.maxReplyTokens, Test: CheckStatus{Status: statusNotRun}}
 	work, err := os.MkdirTemp("", "gamebench-")
 	if err != nil {
 		return r, err

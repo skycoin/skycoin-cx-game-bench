@@ -13,25 +13,26 @@ import (
 // Result is result.json of one game: who made it, how the build and the
 // test went, and what the model run cost.
 type Result struct {
-	Prompt       string      `json:"prompt"`
-	Model        string      `json:"model"`
-	Provider     string      `json:"provider,omitempty"`
-	Agent        string      `json:"agent"`
-	AgentVersion string      `json:"agent_version,omitempty"`
-	Date         string      `json:"date"`
-	Build        CheckStatus `json:"build"`
-	Test         CheckStatus `json:"test"`
-	WallSeconds  float64     `json:"wall_seconds"`
-	Rounds       int         `json:"rounds"`
-	ToolCalls    int         `json:"tool_calls"`
-	TokensIn     int64       `json:"tokens_in"`
-	TokensOut    int64       `json:"tokens_out"`
-	TokensCache  int64       `json:"tokens_cache_read"`
-	TokensWrite  int64       `json:"tokens_cache_write"`
-	CostUSD      float64     `json:"cost_usd"`
-	AgentExit    int         `json:"agent_exit"`
-	AgentReport  string      `json:"agent_report,omitempty"`
-	Files        ResultFiles `json:"files"`
+	Prompt         string      `json:"prompt"`
+	Model          string      `json:"model"`
+	Provider       string      `json:"provider,omitempty"`
+	Agent          string      `json:"agent"`
+	AgentVersion   string      `json:"agent_version,omitempty"`
+	MaxReplyTokens int         `json:"max_reply_tokens,omitempty"`
+	Date           string      `json:"date"`
+	Build          CheckStatus `json:"build"`
+	Test           CheckStatus `json:"test"`
+	WallSeconds    float64     `json:"wall_seconds"`
+	Rounds         int         `json:"rounds"`
+	ToolCalls      int         `json:"tool_calls"`
+	TokensIn       int64       `json:"tokens_in"`
+	TokensOut      int64       `json:"tokens_out"`
+	TokensCache    int64       `json:"tokens_cache_read"`
+	TokensWrite    int64       `json:"tokens_cache_write"`
+	CostUSD        float64     `json:"cost_usd"`
+	AgentExit      int         `json:"agent_exit"`
+	AgentReport    string      `json:"agent_report,omitempty"`
+	Files          ResultFiles `json:"files"`
 }
 
 // CheckStatus is pass, fail or not-run, with what was seen.

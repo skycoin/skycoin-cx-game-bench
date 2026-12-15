@@ -80,13 +80,13 @@ Run every prompt with an Anthropic model. The key file holds only the key.
 `-max-cost-usd` stops the run before the next prompt once it costs more.
 
 ```
-build/gamebench run -model claude-haiku-5-5 -api-key-file ~/.config/anthropic-bench.key -max-reply-tokens 32000 -max-cost-usd 2
+build/gamebench run -model claude-haiku-5-5 -api-key-file ~/.config/anthropic-bench.key -max-reply-tokens 64000 -max-cost-usd 2
 ```
 
 Any model on OpenRouter works the same way:
 
 ```
-build/gamebench run -model qwen/qwen3.8-27b -provider openrouter -upstream https://openrouter.ai/api/v1/chat/completions -api-key-file ~/.config/openrouter-bench.key -max-reply-tokens 32000 -max-cost-usd 3
+build/gamebench run -model qwen/qwen3.8-27b -provider openrouter -upstream https://openrouter.ai/api/v1/chat/completions -api-key-file ~/.config/openrouter-bench.key -max-reply-tokens 64000 -max-cost-usd 3
 ```
 
 `-games 0005-neon-snake` runs only the named prompts. The games go to
