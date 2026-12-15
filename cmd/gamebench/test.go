@@ -59,12 +59,13 @@ func testRun(args []string) error {
 	}
 	defer b.browserStop()
 	fmt.Println("browser", b.version)
-	passed := 0
+	passed, tested := 0, 0
 	for _, dir := range dirs {
 		name := filepath.Base(dir)
 		if *only != "" && !strings.Contains(","+*only+",", ","+name+",") {
 			continue
 		}
+		tested++
 		r, err := resultRead(dir)
 		if err != nil {
 			return fmt.Errorf("%s: run gamebench build first: %w", dir, err)
@@ -89,7 +90,7 @@ func testRun(args []string) error {
 			return err
 		}
 	}
-	fmt.Printf("%d of %d games pass\n", passed, len(dirs))
+	fmt.Printf("%d of %d games pass\n", passed, tested)
 	return nil
 }
 
