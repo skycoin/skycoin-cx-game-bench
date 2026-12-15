@@ -132,5 +132,5 @@ func (c *cdpConnection) cdpEvaluate(ctx context.Context, expression string, resu
 }
 
 func (c *cdpConnection) cdpClose() {
-	c.conn.Close(websocket.StatusNormalClosure, "")
+	_ = c.conn.Close(websocket.StatusNormalClosure, "")
 }

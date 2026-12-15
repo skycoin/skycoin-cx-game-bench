@@ -36,6 +36,6 @@ func toolRun(args []string) error {
 		fmt.Println("check 1 of 1, /spiffs/game.cx compiles with the cx of the page: PASS")
 		return nil
 	}
-	fmt.Fprintf(os.Stdout, "check 1 of 1, /spiffs/game.cx compiles with the cx of the page: FAIL\n%s\n", status.Detail)
+	_, _ = fmt.Fprintf(os.Stdout, "check 1 of 1, /spiffs/game.cx compiles with the cx of the page: FAIL\n%s\n", status.Detail)
 	return nil
 }

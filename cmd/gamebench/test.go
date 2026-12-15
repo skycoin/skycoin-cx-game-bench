@@ -130,7 +130,7 @@ func gamePlayTest(b *browserProcess, base, id string) ([]byte, CheckStatus) {
 	}
 	if state == "error" {
 		var message string
-		page.evaluate("gameBench.error", &message)
+		_ = page.evaluate("gameBench.error", &message)
 		return nil, fail("the page could not start the game: %s", message)
 	}
 	time.Sleep(2 * time.Second)
@@ -156,7 +156,7 @@ func gamePlayTest(b *browserProcess, base, id string) ([]byte, CheckStatus) {
 	if err := page.evaluate("({state: gameBench.state, exit: gameBench.exit, output: gameBench.output})", &bench); err != nil {
 		return shot, fail("state: %v", err)
 	}
-	page.evaluate("gameBench.stop().then(() => true)", nil)
+	_ = page.evaluate("gameBench.stop().then(() => true)", nil)
 	output := textCut(strings.TrimSpace(bench.Output), 1500)
 	status := CheckStatus{Status: statusPass, Colors: colors, Detail: output}
 	switch {
@@ -253,14 +253,14 @@ func (p *pageDriver) key(k testKey) {
 	if k.text != "" {
 		down["text"] = k.text
 	}
-	p.conn.cdpCall(p.ctx, "Input.dispatchKeyEvent", down, nil)
+	_ = p.conn.cdpCall(p.ctx, "Input.dispatchKeyEvent", down, nil)
 	time.Sleep(k.hold)
-	p.conn.cdpCall(p.ctx, "Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "code": k.code, "key": k.key, "windowsVirtualKeyCode": k.virtual, "nativeVirtualKeyCode": k.virtual}, nil)
+	_ = p.conn.cdpCall(p.ctx, "Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "code": k.code, "key": k.key, "windowsVirtualKeyCode": k.virtual, "nativeVirtualKeyCode": k.virtual}, nil)
 	time.Sleep(150 * time.Millisecond)
 }
 
 func (p *pageDriver) click(x, y float64) {
-	p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": x, "y": y}, nil)
+	_ = p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": x, "y": y}, nil)
 	p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1}, nil)
 	time.Sleep(80 * time.Millisecond)
 	p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1}, nil)
@@ -290,8 +290,8 @@ func siteServe(dir string) (string, func(), error) {
 		w.Header().Set("Cache-Control", "no-store")
 		files.ServeHTTP(w, r)
 	}), ReadHeaderTimeout: 10 * time.Second}
-	go server.Serve(listener)
-	return "http://" + listener.Addr().String(), func() { server.Close() }, nil
+	go func() { _ = server.Serve(listener) }()
+	return "http://" + listener.Addr().String(), func() { _ = server.Close() }, nil
 }
 
 type browserProcess struct {
@@ -314,7 +314,7 @@ func browserStart(binary string) (*browserProcess, error) {
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 	if err := cmd.Start(); err != nil {
-		os.RemoveAll(profile)
+		_ = os.RemoveAll(profile)
 		return nil, err
 	}
 	b := &browserProcess{cmd: cmd, profile: profile}
@@ -344,10 +344,10 @@ func browserStart(binary string) (*browserProcess, error) {
 
 func (b *browserProcess) browserStop() {
 	if b.cmd.Process != nil {
-		b.cmd.Process.Kill()
-		b.cmd.Wait()
+		_ = b.cmd.Process.Kill()
+		_ = b.cmd.Wait()
 	}
-	os.RemoveAll(b.profile)
+	_ = os.RemoveAll(b.profile)
 }
 
 type browserTab struct {
@@ -361,7 +361,7 @@ func (b *browserProcess) browserTabOpen() (*browserTab, error) {
 }
 
 func (b *browserProcess) browserTabClose(t *browserTab) {
-	httpJSON("GET", b.debug+"/json/close/"+t.ID, nil)
+	_ = httpJSON("GET", b.debug+"/json/close/"+t.ID, nil)
 }
 
 func httpJSON(method, address string, result any) error {
@@ -373,7 +373,7 @@ func httpJSON(method, address string, result any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s %s: %s", method, address, resp.Status)
 	}

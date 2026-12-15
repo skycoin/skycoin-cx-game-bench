@@ -29,7 +29,7 @@ import (
 
 // Manifest is games.json, what the launcher reads first.
 type Manifest struct {
-	Interpreter Interpreter `json:"interpreter"`
+	Interpreter Interpreter  `json:"interpreter"`
 	Packages    []DayPackage `json:"packages"`
 }
 

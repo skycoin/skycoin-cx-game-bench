@@ -16,9 +16,9 @@ func TestDayPackageEntriesPointAtTheGames(t *testing.T) {
 	root := t.TempDir()
 	runs, prompts, out := filepath.Join(root, "runs"), filepath.Join(root, "prompts"), filepath.Join(root, "out")
 	sources := map[string]string{
-		"2026-12-15-reference/0001-one": "package main\n// one\n",
+		"2026-12-15-reference/0001-one":  "package main\n// one\n",
 		"2026-12-15-some-model/0001-one": "package main\n// a longer game than the first one\n",
-		"2026-12-16-reference/0002-two": "package main\n// two\n",
+		"2026-12-16-reference/0002-two":  "package main\n// two\n",
 	}
 	for dir, source := range sources {
 		full := filepath.Join(runs, dir)

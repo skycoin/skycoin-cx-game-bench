@@ -45,7 +45,7 @@ const agentModule = "github.com/skycoin/skycoin-cx-agents"
 func benchRun(args []string) error {
 	var s benchSettings
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
-	s.compiler.flagsAdd(flags)
+	s.flagsAdd(flags)
 	flags.StringVar(&s.model, "model", "", "the model every request goes to, for example claude-haiku-5-5")
 	flags.StringVar(&s.provider, "provider", "anthropic", "the API of -upstream: anthropic, openai or openrouter, see backendstore serve")
 	flags.StringVar(&s.upstream, "upstream", "https://api.anthropic.com/v1/messages", "the model API URL")
@@ -75,7 +75,7 @@ func benchRun(args []string) error {
 			s.apiKeyEnv = "OPENROUTER_API_KEY"
 		}
 	}
-	if err := s.compiler.absolute(); err != nil {
+	if err := s.absolute(); err != nil {
 		return err
 	}
 	for _, p := range []*string{&s.cx, &s.backendstore} {
@@ -161,7 +161,7 @@ func (s *benchSettings) promptRun(name, guide, prompt, apiKey, dir string) (Resu
 	if err != nil {
 		return r, err
 	}
-	defer os.RemoveAll(work)
+	defer func() { _ = os.RemoveAll(work) }()
 	if err := os.Mkdir(filepath.Join(work, "spiffs"), 0o755); err != nil {
 		return r, err
 	}
@@ -219,14 +219,14 @@ func (s *benchSettings) promptRun(name, guide, prompt, apiKey, dir string) (Resu
 		return r, err
 	}
 	r.Files.Trace = traceFileName
-	os.Remove(filepath.Join(dir, gameFileName))
+	_ = os.Remove(filepath.Join(dir, gameFileName))
 	if source, err := os.ReadFile(filepath.Join(work, "spiffs", gameFileName)); err == nil {
 		if err := os.WriteFile(filepath.Join(dir, gameFileName), source, 0o644); err != nil {
 			return r, err
 		}
 		r.Files.Game = gameFileName
 	}
-	r.Build = s.compiler.gameCompile(dir)
+	r.Build = s.gameCompile(dir)
 	return r, resultWrite(dir, r)
 }
 
@@ -331,16 +331,16 @@ func (s *benchSettings) serveStart(work, apiKey string) (*serveProcess, error) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	cmd.Process.Kill()
-	cmd.Wait()
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
 	return nil, errors.New("backendstore serve did not start")
 }
 
 func (p *serveProcess) stop() {
 	if err := exec.Command(p.backendstore, "stop", "-url", p.url).Run(); err != nil {
-		p.cmd.Process.Kill()
+		_ = p.cmd.Process.Kill()
 	}
-	p.cmd.Wait()
+	_ = p.cmd.Wait()
 }
 
 func gzipWrite(path string, b []byte) error {
