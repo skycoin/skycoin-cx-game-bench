@@ -1,0 +1,575 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var rightHeld bool
+var leftHeld bool
+var spaceHeld bool
+var bowlReq bool
+var restartReq bool
+
+// state: 0 aiming, 1 ball rolling, 2 pins settling, 3 game over
+var state i32 = 0
+var frame i32 = 1
+var roll i32 = 1
+var score i32 = 0
+var downBefore i32 = 0
+var tenthStrike bool
+var bonusOwe [24]i32
+var aimX f32 = 400.0
+var ballX f32 = 400.0
+var ballY f32 = 90.0
+var ballSpeed f32 = 0.0
+var power f32 = 0.0
+var settleT f32 = 0.0
+var ruined bool
+var pinX [10]f32
+var pinY [10]f32
+var pinDown [10]i32
+var crawlX f32 = 288.0
+var crawlY f32 = 200.0
+var clock f32 = 0.0
+var flickT f32 = 0.0
+var flashT f32 = 0.0
+var lastK i32 = 0
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global rightHeld, leftHeld, spaceHeld, bowlReq, restartReq
+	if key == 262 {
+		rightHeld = action != 0
+	}
+	if key == 263 {
+		leftHeld = action != 0
+	}
+	if key == 32 {
+		if action == 0 {
+			if spaceHeld {
+				bowlReq = true
+			}
+			spaceHeld = false
+		} else {
+			spaceHeld = true
+		}
+	}
+	if key == 257 && action == 1 {
+		restartReq = true
+	}
+}
+
+func main() {
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Midnight Lanes")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	setupPins()
+	string.PrintLine("MIDNIGHT LANES: ten frames in an abandoned alley at midnight.")
+	string.PrintLine("Left and right arrows aim. Hold space to build power, release to bowl. Something crawls in the gutter.")
+	string.PrintLine("Score 100 or more to survive the night. Enter starts a new game after the tenth frame.")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.05 {
+			delta = 0.05
+		}
+		update(delta)
+		draw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}
+
+func setupPins() {
+	global pinX, pinY, pinDown
+	var p i32 = 0
+	for k := 0; k < 4; k++ {
+		for j := 0; j <= k; j++ {
+			pinX[p] = 400.0 + (i32.f32(j) - i32.f32(k)*0.5) * 30.0
+			pinY[p] = 500.0 + i32.f32(k) * 24.0
+			pinDown[p] = 0
+			p = p + 1
+		}
+	}
+}
+
+func resetPins() {
+	global pinDown
+	for i := 0; i < 10; i++ {
+		pinDown[i] = 0
+	}
+}
+
+func countDown() (n i32) {
+	global pinDown
+	n = 0
+	for i := 0; i < 10; i++ {
+		if pinDown[i] == 1 {
+			n = n + 1
+		}
+	}
+}
+
+func dist(x1 f32, y1 f32, x2 f32, y2 f32) (d f32) {
+	var dx f32 = x1 - x2
+	var dy f32 = y1 - y2
+	d = f32.sqrt(dx*dx + dy*dy)
+}
+
+// knockPins: the ball at (bx, by) knocks pins it touches, and fallen pins
+// knock their close neighbours over (a chain reaction).
+func knockPins(bx f32, by f32) {
+	global pinDown, pinX, pinY
+	for i := 0; i < 10; i++ {
+		if pinDown[i] == 0 {
+			if dist(bx, by, pinX[i], pinY[i]) < 22.0 {
+				pinDown[i] = 1
+			}
+		}
+	}
+	for pass := 0; pass < 2; pass++ {
+		for i := 0; i < 10; i++ {
+			if pinDown[i] == 0 {
+				for j := 0; j < 10; j++ {
+					if pinDown[j] == 1 && dist(pinX[i], pinY[i], pinX[j], pinY[j]) < 29.0 && i32.rand(0, 4) == 0 {
+						pinDown[i] = 1
+					}
+				}
+			}
+		}
+	}
+}
+
+func addBonus(n i32) {
+	global bonusOwe
+	for j := 0; j < 24; j++ {
+		if bonusOwe[j] == 0 {
+			bonusOwe[j] = n
+			break
+		}
+	}
+}
+
+func nextFrame() {
+	global frame, roll, downBefore
+	frame = frame + 1
+	roll = 1
+	downBefore = 0
+	resetPins()
+}
+
+func newGame() {
+	global state, frame, roll, score, downBefore, tenthStrike, bonusOwe, power, ballY, aimX
+	state = 0
+	frame = 1
+	roll = 1
+	score = 0
+	downBefore = 0
+	tenthStrike = false
+	power = 0.0
+	ballY = 90.0
+	aimX = 400.0
+	for j := 0; j < 24; j++ {
+		bonusOwe[j] = 0
+	}
+	resetPins()
+	string.PrintLine("A new game. The lane lights flicker back to life.")
+}
+
+func resolveRoll() {
+	global score, frame, roll, downBefore, tenthStrike, bonusOwe, state, lastK
+	var down i32 = countDown()
+	var k i32 = down - downBefore
+	lastK = k
+	score = score + k
+	for j := 0; j < 24; j++ {
+		if bonusOwe[j] > 0 {
+			score = score + k
+			bonusOwe[j] = bonusOwe[j] - 1
+		}
+	}
+	var m str = string.Concatenation("Frame ", i32.str(frame))
+	m = string.Concatenation(m, " ball ")
+	m = string.Concatenation(m, i32.str(roll))
+	m = string.Concatenation(m, ": ")
+	m = string.Concatenation(m, i32.str(k))
+	m = string.Concatenation(m, " pins down. Score ")
+	m = string.Concatenation(m, i32.str(score))
+	string.PrintLine(m)
+
+	state = 0
+	if frame < 10 {
+		if roll == 1 {
+			if down == 10 {
+				addBonus(2)
+				string.PrintLine("STRIKE! The bones scatter across the boards.")
+				nextFrame()
+			} else {
+				roll = 2
+				downBefore = down
+			}
+		} else {
+			if down == 10 {
+				addBonus(1)
+				string.PrintLine("SPARE! Somewhere behind the pit, something laughs.")
+			}
+			nextFrame()
+		}
+	} else {
+		if roll == 1 {
+			tenthStrike = down == 10
+			if down == 10 {
+				addBonus(2)
+				resetPins()
+				downBefore = 0
+				string.PrintLine("STRIKE in the tenth! Two bonus balls.")
+			} else {
+				downBefore = down
+			}
+			roll = 2
+		} else if roll == 2 {
+			if tenthStrike || down == 10 {
+				if down == 10 {
+					addBonus(1)
+					resetPins()
+					downBefore = 0
+				} else {
+					downBefore = down
+				}
+				roll = 3
+			} else {
+				state = 3
+			}
+		} else {
+			state = 3
+		}
+	}
+
+	if state == 3 {
+		var f str = string.Concatenation("Final score: ", i32.str(score))
+		string.PrintLine(f)
+		if score >= 100 {
+			string.PrintLine("You survived the night. The pins stop rattling. Press Enter to play again.")
+		} else {
+			string.PrintLine("The alley keeps you. The skeletons get up to play again. Press Enter to retry.")
+		}
+	}
+}
+
+func updateAim(dt f32) {
+	global aimX, power, spaceHeld, leftHeld, rightHeld, bowlReq, ballX, ballY, ballSpeed, state, ruined, downBefore
+	if leftHeld {
+		aimX = aimX - 160.0*dt
+	}
+	if rightHeld {
+		aimX = aimX + 160.0*dt
+	}
+	if aimX < 330.0 {
+		aimX = 330.0
+	}
+	if aimX > 470.0 {
+		aimX = 470.0
+	}
+	if spaceHeld {
+		power = power + 0.9*dt
+		if power > 1.0 {
+			power = 1.0
+		}
+	}
+	if bowlReq {
+		bowlReq = false
+		ballX = aimX
+		ballY = 90.0
+		ballSpeed = 300.0 + 300.0*power
+		power = 0.0
+		ruined = false
+		downBefore = countDown()
+		state = 1
+	}
+}
+
+func updateRoll(dt f32) {
+	global ballX, ballY, ballSpeed, ruined, state, settleT, crawlX, crawlY, flashT
+	ballY = ballY + ballSpeed*dt
+	if !ruined && ballY < 330.0 && dist(crawlX, crawlY, ballX, ballY) < 26.0 {
+		ruined = true
+		flashT = 0.6
+		string.PrintLine("Something cold came out of the gutter and snatched the ball. The throw is lost.")
+	}
+	if !ruined {
+		knockPins(ballX, ballY)
+	}
+	if ballY > 620.0 {
+		state = 2
+		settleT = 1.4
+	}
+}
+
+func updateSettle(dt f32) {
+	global settleT
+	settleT = settleT - dt
+	knockPins(-100.0, -100.0)
+	if settleT <= 0.0 {
+		resolveRoll()
+	}
+}
+
+func updateCrawl(dt f32) {
+	global crawlX, crawlY, state, ballX, ballY, ruined
+	crawlY = crawlY + 55.0*dt
+	if crawlY > 620.0 {
+		crawlY = -20.0
+	}
+	var target f32 = 288.0
+	if state == 1 && !ruined && ballY < 330.0 && f32.abs(crawlY-ballY) < 70.0 {
+		target = ballX
+	}
+	if crawlX < target {
+		crawlX = crawlX + 240.0*dt
+		if crawlX > target {
+			crawlX = target
+		}
+	}
+	if crawlX > target {
+		crawlX = crawlX - 240.0*dt
+		if crawlX < target {
+			crawlX = target
+		}
+	}
+}
+
+func update(dt f32) {
+	global clock, flickT, flashT, restartReq, state, bowlReq
+	clock = clock + dt
+	if flickT > 0.0 {
+		flickT = flickT - dt
+	} else {
+		if i32.rand(0, 400) == 0 {
+			flickT = 0.15
+		}
+	}
+	if flashT > 0.0 {
+		flashT = flashT - dt
+	}
+	if restartReq && state == 3 {
+		newGame()
+	}
+	restartReq = false
+	if state != 0 {
+		bowlReq = false
+	}
+	if state == 0 {
+		updateAim(dt)
+	} else if state == 1 {
+		updateRoll(dt)
+	} else if state == 2 {
+		updateSettle(dt)
+	}
+	updateCrawl(dt)
+}
+
+// ---- drawing helpers ----
+
+func rect(x1 f32, y1 f32, x2 f32, y2 f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x1, y1)
+	gl.Vertex2f(x2, y1)
+	gl.Vertex2f(x2, y2)
+	gl.Vertex2f(x1, y2)
+	gl.End()
+}
+
+func ellipse(cx f32, cy f32, rx f32, ry f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for i := 0; i <= 16; i++ {
+		var a f32 = i32.f32(i) * 0.3926991
+		gl.Vertex2f(cx+rx*f32.cos(a), cy+ry*f32.sin(a))
+	}
+	gl.End()
+}
+
+func circle(cx f32, cy f32, r f32) {
+	ellipse(cx, cy, r, r)
+}
+
+func drawPin(x f32, y f32, down i32, shade f32) {
+	gl.Color3f(0.85*shade, 0.82*shade, 0.72*shade)
+	if down == 0 {
+		rect(x-1.5, y-8.0, x+1.5, y+6.0)
+		rect(x-5.0, y-1.0, x+5.0, y+1.0)
+		rect(x-5.0, y+3.0, x+5.0, y+4.5)
+		rect(x-4.0, y-16.0, x-1.0, y-8.0)
+		rect(x+1.0, y-16.0, x+4.0, y-8.0)
+		ellipse(x, y+11.0, 5.0, 6.0)
+		gl.Color3f(0.06*shade, 0.0, 0.0)
+		circle(x-2.0, y+12.0, 1.3)
+		circle(x+2.0, y+12.0, 1.3)
+	} else {
+		rect(x-14.0, y-1.5, x+8.0, y+1.5)
+		rect(x-18.0, y-3.0, x-14.0, y+3.0)
+		ellipse(x+11.0, y, 5.0, 6.0)
+		gl.Color3f(0.06*shade, 0.0, 0.0)
+		circle(x+13.0, y+2.0, 1.2)
+	}
+}
+
+func drawBall(bx f32, by f32) {
+	gl.Color3f(0.12, 0.03, 0.2)
+	circle(bx, by, 12.0)
+	gl.Color3f(0.02, 0.0, 0.05)
+	circle(bx-4.0, by+4.0, 2.0)
+	circle(bx+4.0, by+4.0, 2.0)
+	circle(bx, by-4.0, 2.0)
+	gl.Color4f(0.6, 0.5, 0.9, 0.3)
+	circle(bx-4.0, by+5.0, 3.0)
+}
+
+func drawCrawler(cx f32, cy f32, light f32) {
+	gl.Color3f(0.04, 0.02, 0.02)
+	ellipse(cx, cy, 11.0, 6.0)
+	for i := 0; i < 4; i++ {
+		var s f32 = -1.0
+		if i%2 == 1 {
+			s = 1.0
+		}
+		var dy f32 = i32.f32(i)*4.0 - 6.0
+		rect(cx+s*10.0, cy+dy, cx+s*16.0, cy+dy+1.5)
+	}
+	gl.Color3f(0.9*light, 0.05, 0.0)
+	circle(cx-4.0, cy+2.0, 1.6)
+	circle(cx+4.0, cy+2.0, 1.6)
+}
+
+func draw() {
+	global clock, flickT, flashT, state, aimX, ballX, ballY, power, pinX, pinY, pinDown, crawlX, crawlY, frame
+	var light f32 = 0.85 + 0.12*f32.sin(clock*2.3)
+	if flickT > 0.0 {
+		light = 0.3
+	}
+
+	gl.Viewport(0, 0, 800, 600)
+	gl.MatrixMode(gl.PROJECTION)
+	gl.LoadIdentity()
+	gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+	gl.MatrixMode(gl.MODELVIEW)
+	gl.LoadIdentity()
+	gl.ClearColor(0.0, 0.0, 0.02, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+
+	// walls
+	gl.Color3f(0.05, 0.035, 0.03)
+	rect(0.0, 0.0, 280.0, 600.0)
+	rect(520.0, 0.0, 800.0, 600.0)
+	gl.Color3f(0.09, 0.06, 0.05)
+	for i := 0; i < 6; i++ {
+		var y f32 = 60.0 + i32.f32(i)*90.0
+		rect(20.0, y, 260.0, y+6.0)
+		rect(540.0, y, 780.0, y+6.0)
+	}
+	// pin silhouettes on the shelves, watching
+	for i := 0; i < 3; i++ {
+		var sy f32 = 66.0 + i32.f32(i)*90.0
+		for j := 0; j < 4; j++ {
+			drawPin(50.0+i32.f32(j)*55.0, sy, 0, 0.3*light)
+		}
+	}
+	// dim red sign that sometimes goes dark
+	gl.Color3f(0.45*light, 0.02, 0.02)
+	rect(580.0, 480.0, 740.0, 520.0)
+	gl.Color4f(0.5, 0.0, 0.0, 0.25*light)
+	rect(560.0, 460.0, 760.0, 540.0)
+
+	// gutters
+	gl.Color3f(0.02, 0.02, 0.02)
+	rect(280.0, 0.0, 300.0, 600.0)
+	rect(500.0, 0.0, 520.0, 600.0)
+	gl.Color3f(0.12, 0.1, 0.09)
+	rect(298.0, 0.0, 300.0, 600.0)
+	rect(500.0, 0.0, 502.0, 600.0)
+	rect(280.0, 0.0, 282.0, 600.0)
+	rect(518.0, 0.0, 520.0, 600.0)
+
+	// lane boards
+	for i := 0; i < 15; i++ {
+		var y f32 = i32.f32(i) * 40.0
+		if i%2 == 0 {
+			gl.Color3f(0.45*light, 0.27*light, 0.13*light)
+		} else {
+			gl.Color3f(0.4*light, 0.24*light, 0.11*light)
+		}
+		rect(300.0, y, 500.0, y+40.0)
+		gl.Color3f(0.2*light, 0.12*light, 0.06*light)
+		rect(300.0, y, 500.0, y+1.0)
+	}
+	// aiming dots on the boards
+	gl.Color3f(0.15*light, 0.08*light, 0.04*light)
+	for i := 0; i < 7; i++ {
+		circle(330.0+i32.f32(i)*23.0, 150.0, 3.0)
+	}
+	// foul line
+	gl.Color3f(0.55*light, 0.1, 0.1)
+	rect(300.0, 104.0, 500.0, 108.0)
+	// flickering light pool over the lane
+	gl.Color4f(1.0, 0.85, 0.6, 0.08*light)
+	ellipse(400.0, 380.0, 220.0, 340.0)
+
+	// pins
+	for i := 0; i < 10; i++ {
+		drawPin(pinX[i], pinY[i], pinDown[i], light)
+	}
+
+	// aim guide
+	if state == 0 {
+		gl.Color4f(1.0, 0.9, 0.7, 0.35)
+		for i := 0; i < 8; i++ {
+			rect(aimX-2.0, 130.0+i32.f32(i)*45.0, aimX+2.0, 140.0+i32.f32(i)*45.0)
+		}
+	}
+
+	// ball
+	if state == 0 {
+		drawBall(aimX, 90.0)
+	} else {
+		drawBall(ballX, ballY)
+	}
+
+	// power meter
+	gl.Color3f(0.1, 0.1, 0.1)
+	rect(40.0, 100.0, 64.0, 500.0)
+	gl.Color3f(0.9, 0.2+0.6*power, 0.1)
+	rect(42.0, 102.0, 62.0, 102.0+396.0*power)
+
+	// the thing in the gutter
+	drawCrawler(crawlX, crawlY, light)
+
+	// frame strip: green done, yellow current, grey to come
+	for f := 0; f < 10; f++ {
+		var x f32 = 540.0 + i32.f32(f)*24.0
+		if f+1 < frame {
+			gl.Color3f(0.2, 0.6, 0.3)
+		} else if f+1 == frame {
+			gl.Color3f(0.9, 0.8, 0.2)
+		} else {
+			gl.Color3f(0.2, 0.2, 0.2)
+		}
+		rect(x, 560.0, x+18.0, 580.0)
+	}
+
+	// red flash when something grabs the ball
+	if flashT > 0.0 {
+		gl.Color4f(0.8, 0.0, 0.0, flashT)
+		rect(0.0, 0.0, 800.0, 600.0)
+	}
+	// darkening at the end of the game
+	if state == 3 {
+		gl.Color4f(0.0, 0.0, 0.0, 0.5)
+		rect(0.0, 0.0, 800.0, 600.0)
+	}
+}

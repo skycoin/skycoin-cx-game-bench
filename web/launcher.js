@@ -1,12 +1,14 @@
-// launcher.js shows the games of games.json, grouped by day and prompt, and
-// plays one in the player. window.gameBench holds the state of the player
-// for the browser test: loading, running, exited or error.
+// launcher.js shows the games of bench.json, grouped by day and prompt, and
+// plays one from its package in games.json, the package index. Only this
+// file knows about the bench. window.gameBench holds the state of the
+// player for the browser test: loading, running, exited or error.
 "use strict";
 
 (function () {
     const $ = (id) => document.getElementById(id);
     const bench = globalThis.gameBench = {state: "idle", exit: null, output: "", error: ""};
-    let manifest = null;
+    let index = null;
+    let games = [];
     let current = null;
     let lastPlayed = null;
 
@@ -55,7 +57,11 @@
         return parts.join(" · ");
     }
 
-    function cartridge(pkg, game) {
+    function packageOf(game) {
+        return index.packages.find((p) => p.name === game.package);
+    }
+
+    function cartridge(game) {
         const card = element("article", "cartridge");
         const label = element("div", "cartridge-label");
         if (game.screenshot) {
@@ -65,7 +71,7 @@
             img.loading = "lazy";
             label.appendChild(img);
         } else {
-            label.appendChild(element("div", "cartridge-blank", game.path ? "no screenshot" : "no game"));
+            label.appendChild(element("div", "cartridge-blank", game.program ? "no screenshot" : "no game"));
         }
         card.appendChild(label);
         card.appendChild(element("h4", "cartridge-model", game.model));
@@ -75,8 +81,8 @@
         card.appendChild(badges);
         card.appendChild(element("p", "cartridge-stats", stats(game.result)));
         const play = element("button", "play", "Play");
-        play.disabled = !game.path;
-        play.addEventListener("click", () => gamePlay(pkg, game));
+        play.disabled = !game.program;
+        play.addEventListener("click", () => gamePlay(game));
         card.appendChild(play);
         return card;
     }
@@ -84,26 +90,27 @@
     function galleryRender() {
         const gallery = $("gallery");
         gallery.textContent = "";
-        for (const pkg of manifest.packages) {
+        for (const pkg of index.packages) {
+            const ofDay = games.filter((g) => g.package === pkg.name);
             const day = element("section", "day");
-            day.appendChild(element("h2", "day-title", pkg.day));
-            day.appendChild(element("p", "day-meta", pkg.games.length + " games in one package of " + megabytes(pkg.size) + ", sha256 " + pkg.sha256.slice(0, 16)));
+            day.appendChild(element("h2", "day-title", pkg.version));
+            day.appendChild(element("p", "day-meta", ofDay.length + " games in the package " + pkg.name + " of " + megabytes(pkg.size) + ", sha256 " + pkg.sha256.slice(0, 16)));
             const byPrompt = new Map();
-            for (const game of pkg.games) {
+            for (const game of ofDay) {
                 if (!byPrompt.has(game.name)) {
                     byPrompt.set(game.name, []);
                 }
                 byPrompt.get(game.name).push(game);
             }
-            for (const [name, games] of byPrompt) {
+            for (const [name, list] of byPrompt) {
                 const row = element("div", "prompt-row");
                 const head = element("div", "prompt-head");
                 head.appendChild(element("h3", "prompt-title", title(name)));
-                head.appendChild(element("p", "prompt-text", games[0].prompt));
+                head.appendChild(element("p", "prompt-text", list[0].prompt));
                 row.appendChild(head);
                 const shelf = element("div", "shelf");
-                for (const game of games) {
-                    shelf.appendChild(cartridge(pkg, game));
+                for (const game of list) {
+                    shelf.appendChild(cartridge(game));
                 }
                 row.appendChild(shelf);
                 day.appendChild(row);
@@ -128,17 +135,19 @@
         await child.exited.catch(() => {});
     }
 
-    async function gamePlay(pkg, game) {
+    async function gamePlay(game) {
         await gameStop();
-        lastPlayed = [pkg, game];
+        lastPlayed = game;
+        const pkg = packageOf(game);
         const status = $("player-status");
         const output = $("player-output");
+        const folder = "runs/" + game.run + "/" + game.name + "/";
         $("player").hidden = false;
         $("player-title").textContent = title(game.name);
-        $("player-model").textContent = game.model + " · " + pkg.day;
+        $("player-model").textContent = game.model + " · " + pkg.version;
         $("player-prompt").textContent = game.prompt;
-        $("player-code").href = game.url;
-        $("player-result").href = game.url.replace(/game\.cx$/, "result.json");
+        $("player-code").href = game.source;
+        $("player-result").href = folder + "result.json";
         $("player-trace").hidden = !game.trace;
         $("player-trace").href = game.trace || "";
         $("player-stop").disabled = true;
@@ -148,12 +157,12 @@
         $("player").scrollIntoView({behavior: "smooth", block: "start"});
         try {
             status.textContent = "Loading cx.wasm...";
-            const interpreter = await gameLoader.interpreterKey(manifest.interpreter, (got, size) => {
+            const key = await gameLoader.interpreterKey(index.interpreter, (got, size) => {
                 status.textContent = "Loading cx.wasm, " + megabytes(got) + " of " + megabytes(size) + ". It is kept for the next visit.";
             });
-            status.textContent = "Mounting the games of " + pkg.day + "...";
-            await gameLoader.packageMount(pkg, (got, size) => {
-                status.textContent = "Loading the games of " + pkg.day + ", " + megabytes(got) + " of " + megabytes(size);
+            status.textContent = "Installing " + pkg.name + "...";
+            await gameLoader.packageInstall(pkg, (got, size) => {
+                status.textContent = "Loading " + pkg.name + ", " + megabytes(got) + " of " + megabytes(size);
             });
             const canvas = canvasFresh();
             const decoder = new TextDecoder();
@@ -164,7 +173,7 @@
                 output.scrollTop = output.scrollHeight;
             };
             status.textContent = "Starting...";
-            const child = gameLoader.gameStart(interpreter, game, canvas, {stdout: sink, stderr: sink});
+            const child = gameLoader.programStart(index.interpreter, key, pkg, game.program, canvas, {stdout: sink, stderr: sink});
             current = child;
             bench.state = "running";
             status.textContent = "Running. Click the screen for keys and the mouse.";
@@ -190,42 +199,37 @@
 
     $("player-restart").addEventListener("click", () => {
         if (lastPlayed) {
-            gamePlay(lastPlayed[0], lastPlayed[1]);
+            gamePlay(lastPlayed);
         }
     });
 
-    // gameFind finds a game by <run>/<name>, as ?play= names it.
-    function gameFind(id) {
-        for (const pkg of manifest.packages) {
-            for (const game of pkg.games) {
-                if (game.run + "/" + game.name === id) {
-                    return [pkg, game];
-                }
-            }
-        }
-        return null;
-    }
-
+    // bench.play plays a game by <run>/<name>, as ?play= names it.
     bench.play = (id) => {
-        const found = gameFind(id);
-        if (!found) {
+        const game = games.find((g) => g.run + "/" + g.name === id);
+        if (!game || !game.program) {
             bench.state = "error";
             bench.error = "no game " + id;
             return false;
         }
-        gamePlay(found[0], found[1]);
+        gamePlay(game);
         return true;
     };
     bench.stop = gameStop;
 
-    gameLoader.manifestRead().then((m) => {
-        manifest = m;
+    Promise.all([gameLoader.indexRead("games.json"), fetch("bench.json", {cache: "no-cache"}).then((r) => {
+        if (!r.ok) {
+            throw new Error("bench.json: HTTP " + r.status);
+        }
+        return r.json();
+    })]).then(([i, g]) => {
+        index = i;
+        games = g || [];
         galleryRender();
         const id = new URLSearchParams(location.search).get("play");
         if (id) {
             bench.play(id);
         }
     }).catch((e) => {
-        $("gallery-status").textContent = "Could not read games.json: " + e.message;
+        $("gallery-status").textContent = "Could not read the games: " + e.message;
     });
 })();

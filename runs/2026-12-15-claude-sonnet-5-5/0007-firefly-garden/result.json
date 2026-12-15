@@ -1,0 +1,32 @@
+{
+  "prompt": "0007-firefly-garden",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Night Garden: move the glass jar with the mouse and click to catch a firefly while it is lit.\nTop bar: the moon's time left. Bottom bar: your jar's glow. Space restarts after the game ends.\nCatch 20 fireflies before the moon goes down!",
+    "colors": 256
+  },
+  "wall_seconds": 112.95455145,
+  "rounds": 5,
+  "tool_calls": 4,
+  "tokens_in": 78358,
+  "tokens_out": 19153,
+  "tokens_cache_read": 5655,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.349377,
+  "agent_exit": 0,
+  "agent_report": "I wrote the game to `/spiffs/game.cx`, and `check` passes. I haven't played it in a browser, so the feel (jar size, firefly speed, the 75-second limit) is untested.\n\n**How to play:** Move the glass jar with the mouse and click to catch a firefly while it is lit. Unlit fireflies are only dim dots and can't be caught. Each catch makes the jar glow brighter and nearby flowers light up. Catch 20 before the moon sinks behind the hills, as shown by the top bar. After a win or a loss, press space or enter to play again.\n\nThe game prints the controls and a running \"Caught N of 20\" count under the canvas.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

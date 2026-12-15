@@ -1,0 +1,348 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var boxX [40]f32
+var boxW [40]f32
+var count i32
+var movX f32
+var movW f32
+var movDir f32
+var dropping bool
+var dropY f32
+var dropReq bool
+var restartReq bool
+var state i32
+var camY f32
+var flashT f32
+var score i32
+var perfects i32
+var fallX [16]f32
+var fallY [16]f32
+var fallW [16]f32
+var fallV [16]f32
+var fallIdx i32
+var tAcc f32
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global dropReq, restartReq
+	if action == 1 {
+		if key == 32 {
+			dropReq = true
+		}
+		if key == 82 {
+			restartReq = true
+		}
+	}
+}
+
+func maxf(a f32, b f32) (result f32) {
+	result = a
+	if b > a {
+		result = b
+	}
+}
+
+func minf(a f32, b f32) (result f32) {
+	result = a
+	if b < a {
+		result = b
+	}
+}
+
+func reset() {
+	global count, boxX, boxW, movX, movW, movDir, dropping, dropReq, state, camY, flashT, score, perfects, fallW, fallV, fallIdx
+	count = 1
+	boxX[0] = 400.0
+	boxW[0] = 240.0
+	movX = 200.0
+	movW = 240.0
+	movDir = 1.0
+	dropping = false
+	dropReq = false
+	state = 0
+	camY = 0.0
+	flashT = 0.0
+	score = 0
+	perfects = 0
+	for i := 0; i < 16; i++ {
+		fallW[i] = 0.0
+		fallV[i] = 0.0
+	}
+	fallIdx = 0
+	string.PrintLine("New game. Press space to drop each box onto the one below. Reach 15 boxes to win.")
+}
+
+func spawnFall(x f32, w f32, y f32) {
+	global fallX, fallY, fallW, fallV, fallIdx
+	fallX[fallIdx] = x
+	fallY[fallIdx] = y
+	fallW[fallIdx] = w
+	fallV[fallIdx] = 0.0
+	fallIdx = (fallIdx + 1) % 16
+}
+
+func land() {
+	global count, boxX, boxW, movX, movW, state, score, perfects, flashT
+	var tx f32 = boxX[count-1]
+	var tw f32 = boxW[count-1]
+	var mL f32 = movX - movW/2.0
+	var mR f32 = movX + movW/2.0
+	var tL f32 = tx - tw/2.0
+	var tR f32 = tx + tw/2.0
+	var l f32 = maxf(mL, tL)
+	var r f32 = minf(mR, tR)
+	var landY f32 = 60.0 + i32.f32(count)*24.0
+	if r-l <= 0.5 {
+		spawnFall(movX, movW, landY)
+		state = 1
+		string.PrintLine("Missed! The box missed the tower. Game over. Press R to play again.")
+	} else {
+		var w f32 = r - l
+		var mid f32 = (l + r) / 2.0
+		var perfect bool = f32.abs(movX-tx) < 3.0
+		if perfect {
+			mid = tx
+			w = tw
+		} else {
+			if mL < l {
+				spawnFall((mL+l)/2.0, l-mL, landY)
+			}
+			if mR > r {
+				spawnFall((r+mR)/2.0, mR-r, landY)
+			}
+		}
+		boxX[count] = mid
+		boxW[count] = w
+		count = count + 1
+		movW = w
+		score = score + 10
+		if perfect {
+			score = score + 25
+			perfects = perfects + 1
+			flashT = 0.6
+			string.PrintLine("Perfect! Bonus points.")
+		}
+		string.PrintLine(string.Concatenation("Score: ", i32.str(score)))
+		if w < 12.0 {
+			state = 1
+			string.PrintLine("The tower is too thin and fell over. Game over. Press R to play again.")
+		} else {
+			if count-1 >= 15 {
+				state = 2
+				string.PrintLine("You win! 15 boxes stacked. Press R to play again.")
+			}
+		}
+	}
+}
+
+func update(dt f32) {
+	global count, movX, movDir, dropping, dropY, dropReq, restartReq, state, camY, flashT, fallY, fallV, fallW, tAcc
+	tAcc = tAcc + dt
+	if restartReq {
+		restartReq = false
+		if state != 0 {
+			reset()
+		}
+	}
+	for i := 0; i < 16; i++ {
+		if fallW[i] > 0.0 {
+			fallV[i] = fallV[i] + 1400.0*dt
+			fallY[i] = fallY[i] - fallV[i]*dt
+		}
+	}
+	if flashT > 0.0 {
+		flashT = flashT - dt
+		if flashT < 0.0 {
+			flashT = 0.0
+		}
+	}
+	if state == 0 {
+		var stacked i32 = count - 1
+		var speed f32 = 160.0 + 12.0*i32.f32(stacked)
+		if speed > 420.0 {
+			speed = 420.0
+		}
+		if !dropping {
+			movX = movX + movDir*speed*dt
+			if movX > 600.0 {
+				movX = 600.0
+				movDir = -1.0
+			}
+			if movX < 200.0 {
+				movX = 200.0
+				movDir = 1.0
+			}
+			if dropReq {
+				dropReq = false
+				dropping = true
+				dropY = 60.0 + i32.f32(count)*24.0 + 90.0
+			}
+		} else {
+			dropReq = false
+			dropY = dropY - 900.0*dt
+			var landY f32 = 60.0 + i32.f32(count)*24.0
+			if dropY <= landY {
+				dropY = landY
+				dropping = false
+				land()
+			}
+		}
+	} else {
+		dropReq = false
+	}
+	var target f32 = 60.0 + i32.f32(count)*24.0 + 90.0 - 400.0
+	if target < 0.0 {
+		target = 0.0
+	}
+	var k f32 = 4.0 * dt
+	if k > 1.0 {
+		k = 1.0
+	}
+	camY = camY + (target-camY)*k
+}
+
+func drawRect(x0 f32, y0 f32, x1 f32, y1 f32, r f32, g f32, b f32) {
+	gl.Color4f(r, g, b, 1.0)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x0, y0)
+	gl.Vertex2f(x1, y0)
+	gl.Vertex2f(x1, y1)
+	gl.Vertex2f(x0, y1)
+	gl.End()
+}
+
+func drawBrick(mid f32, y f32, w f32, r f32, g f32, b f32) {
+	drawRect(mid-w/2.0, y, mid+w/2.0, y+22.0, r, g, b)
+	drawRect(mid-w/2.0, y, mid+w/2.0, y+3.0, r*0.7, g*0.7, b*0.7)
+	if w > 16.0 {
+		drawRect(mid-w/2.0+4.0, y+11.0, mid+w/2.0-4.0, y+17.0, 0.85, 0.2, 0.15)
+	}
+}
+
+func draw() {
+	global count, boxX, boxW, movX, movW, dropping, dropY, state, camY, flashT, fallX, fallY, fallW, tAcc
+	gl.Viewport(0, 0, 800, 600)
+	gl.MatrixMode(gl.PROJECTION)
+	gl.LoadIdentity()
+	gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+	gl.MatrixMode(gl.MODELVIEW)
+	gl.LoadIdentity()
+	gl.ClearColor(0.0, 0.0, 0.1, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+
+	gl.Begin(gl.QUADS)
+	gl.Color4f(0.22, 0.10, 0.22, 1.0)
+	gl.Vertex2f(0.0, 0.0)
+	gl.Vertex2f(800.0, 0.0)
+	gl.Color4f(0.05, 0.07, 0.20, 1.0)
+	gl.Vertex2f(800.0, 600.0)
+	gl.Vertex2f(0.0, 600.0)
+	gl.End()
+
+	gl.PushMatrix()
+	gl.Translatef(0.0, -camY, 0.0)
+
+	drawRect(0.0, -400.0, 800.0, 60.0, 0.45, 0.28, 0.18)
+	drawRect(0.0, 60.0, 800.0, 62.0, 0.6, 0.4, 0.25)
+
+	for i := 0; i < count; i++ {
+		var y f32 = 60.0 + i32.f32(i)*24.0
+		var c i32 = i % 3
+		if i == count-1 && flashT > 0.0 {
+			drawBrick(boxX[i], y, boxW[i], 1.0, 0.95, 0.45)
+		} else {
+			if c == 0 {
+				drawBrick(boxX[i], y, boxW[i], 0.92, 0.72, 0.45)
+			} else {
+				if c == 1 {
+					drawBrick(boxX[i], y, boxW[i], 0.85, 0.62, 0.36)
+				} else {
+					drawBrick(boxX[i], y, boxW[i], 0.90, 0.68, 0.42)
+				}
+			}
+		}
+	}
+
+	for i := 0; i < 16; i++ {
+		if fallW[i] > 0.0 {
+			drawBrick(fallX[i], fallY[i], fallW[i], 0.75, 0.55, 0.35)
+		}
+	}
+
+	if state == 0 {
+		var topY f32 = 60.0 + i32.f32(count)*24.0
+		var by f32 = topY + 90.0
+		if dropping {
+			by = dropY
+		}
+		gl.Begin(gl.LINES)
+		gl.Color4f(1.0, 1.0, 1.0, 0.3)
+		gl.Vertex2f(movX, by)
+		gl.Vertex2f(movX, topY)
+		gl.End()
+		drawBrick(movX, by, movW, 0.98, 0.82, 0.52)
+	}
+
+	gl.PopMatrix()
+
+	if flashT > 0.0 {
+		gl.Begin(gl.QUADS)
+		gl.Color4f(1.0, 0.95, 0.5, flashT*0.25)
+		gl.Vertex2f(0.0, 0.0)
+		gl.Vertex2f(800.0, 0.0)
+		gl.Vertex2f(800.0, 600.0)
+		gl.Vertex2f(0.0, 600.0)
+		gl.End()
+	}
+
+	if state == 1 {
+		drawRect(0.0, 0.0, 800.0, 600.0, 0.6, 0.0, 0.0)
+	}
+	if state == 2 {
+		var pulse f32 = 0.15 + 0.1*f32.sin(tAcc*4.0)
+		gl.Begin(gl.QUADS)
+		gl.Color4f(1.0, 0.8, 0.1, pulse)
+		gl.Vertex2f(0.0, 0.0)
+		gl.Vertex2f(800.0, 0.0)
+		gl.Vertex2f(800.0, 600.0)
+		gl.Vertex2f(0.0, 600.0)
+		gl.End()
+	}
+
+	var stacked i32 = count - 1
+	if stacked > 15 {
+		stacked = 15
+	}
+	drawRect(250.0, 570.0, 550.0, 584.0, 0.15, 0.15, 0.25)
+	var fill f32 = 300.0 * i32.f32(stacked) / 15.0
+	drawRect(250.0, 570.0, 250.0+fill, 584.0, 1.0, 0.75, 0.2)
+}
+
+func main() {
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Pizza Stack")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	string.PrintLine("Pizza Stack: press space to drop the box. Press R to restart after the game ends.")
+	reset()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.05 {
+			delta = 0.05
+		}
+		update(delta)
+		draw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

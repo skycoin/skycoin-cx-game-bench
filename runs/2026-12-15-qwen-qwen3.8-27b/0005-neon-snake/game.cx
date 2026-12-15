@@ -1,0 +1,391 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var state i32 = 0
+var snakeX [100]i32
+var snakeY [100]i32
+var snakeLen i32 = 3
+var dirX i32 = 1
+var dirY i32 = 0
+var pendX i32 = 0
+var pendY i32 = 0
+var pendSet bool = false
+var foodX i32 = 0
+var foodY i32 = 0
+var score i32 = 0
+var orbsEaten i32 = 0
+var best i32 = 0
+var stepInterval f32 = 0.16
+var moveTimer f32 = 0.0
+var trailX [64]i32
+var trailY [64]i32
+var trailAge [64]f32
+var trailSlot i32 = 0
+var trailCount i32 = 0
+var lastMsg str = ""
+
+func say(msg str) {
+	global lastMsg
+	if !string.EqualityByByteValue(lastMsg, msg) {
+		lastMsg = msg
+		string.PrintLine(msg)
+	}
+}
+
+func isFree(x i32, y i32) (free bool) {
+	global snakeX, snakeY, snakeLen
+	free = true
+	for i := 0; i < snakeLen; i++ {
+		if snakeX[i] == x && snakeY[i] == y {
+			free = false
+		}
+	}
+}
+
+func placeFood() {
+	global foodX, foodY
+	var found bool = false
+	for i := 0; i < 300 && !found; i++ {
+		var x i32 = i32.rand(0, 20)
+		var y i32 = i32.rand(0, 15)
+		if isFree(x, y) {
+			foodX = x
+			foodY = y
+			found = true
+		}
+	}
+	for cx := 0; cx < 20 && !found; cx++ {
+		for cy := 0; cy < 15 && !found; cy++ {
+			if isFree(cx, cy) {
+				foodX = cx
+				foodY = cy
+				found = true
+			}
+		}
+	}
+}
+
+func startGame() {
+	global state, snakeX, snakeY, snakeLen, dirX, dirY, pendX, pendY, pendSet, score, orbsEaten, stepInterval, moveTimer, trailSlot, trailCount
+	state = 1
+	snakeLen = 3
+	snakeX[0] = 10
+	snakeY[0] = 7
+	snakeX[1] = 9
+	snakeY[1] = 7
+	snakeX[2] = 8
+	snakeY[2] = 7
+	dirX = 1
+	dirY = 0
+	pendX = 0
+	pendY = 0
+	pendSet = false
+	score = 0
+	orbsEaten = 0
+	stepInterval = 0.16
+	moveTimer = 0.0
+	trailSlot = 0
+	trailCount = 0
+	placeFood()
+	say("Go! Arrow keys steer. Eat 30 orbs to win.")
+}
+
+func pushTrail(x i32, y i32) {
+	global trailX, trailY, trailAge, trailSlot, trailCount
+	var idx i32 = trailSlot
+	trailX[idx] = x
+	trailY[idx] = y
+	trailAge[idx] = 0.0
+	trailSlot = trailSlot + 1
+	if trailSlot >= 64 {
+		trailSlot = 0
+	}
+	if trailCount < 64 {
+		trailCount = trailCount + 1
+	}
+}
+
+func step() {
+	global dirX, dirY, pendX, pendY, pendSet, snakeX, snakeY, snakeLen, foodX, foodY, score, orbsEaten, stepInterval, state, best
+	if pendSet {
+		var opposite bool = (pendX == -dirX) && (pendY == -dirY)
+		if !opposite {
+			dirX = pendX
+			dirY = pendY
+		}
+		pendSet = false
+	}
+	var nx i32 = snakeX[0] + dirX
+	var ny i32 = snakeY[0] + dirY
+	var dead bool = false
+	if nx < 0 || nx >= 20 || ny < 0 || ny >= 15 {
+		dead = true
+	} else {
+		for i := 0; i < snakeLen; i++ {
+			if snakeX[i] == nx && snakeY[i] == ny {
+				dead = true
+			}
+		}
+	}
+	if dead {
+		state = 2
+		if score > best {
+			best = score
+		}
+		var m str = string.Concatenation("GAME OVER! Score ", i32.str(score))
+		m = string.Concatenation(m, " | Best ")
+		m = string.Concatenation(m, i32.str(best))
+		m = string.Concatenation(m, " | Press Enter")
+		say(m)
+	} else {
+		var growing bool = false
+		if nx == foodX && ny == foodY {
+			growing = true
+			score = score + 10
+			orbsEaten = orbsEaten + 1
+			if stepInterval > 0.05 {
+				stepInterval = stepInterval - 0.005
+			}
+			if orbsEaten >= 30 {
+				state = 3
+				if score > best {
+					best = score
+				}
+				var w str = string.Concatenation("YOU WIN! 30 orbs | Score ", i32.str(score))
+				w = string.Concatenation(w, " | Press Enter")
+				say(w)
+			} else {
+				placeFood()
+				var e str = string.Concatenation("Score ", i32.str(score))
+				e = string.Concatenation(e, " | Orb ")
+				e = string.Concatenation(e, i32.str(orbsEaten))
+				e = string.Concatenation(e, " / 30")
+				say(e)
+			}
+		}
+		if growing {
+			snakeLen = snakeLen + 1
+		}
+		for i := snakeLen - 1; i >= 1; i-- {
+			snakeX[i] = snakeX[i - 1]
+			snakeY[i] = snakeY[i - 1]
+		}
+		pushTrail(snakeX[0], snakeY[0])
+		snakeX[0] = nx
+		snakeY[0] = ny
+	}
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global state, pendX, pendY, pendSet
+	if action == 1 {
+		if key == 265 || key == 264 || key == 263 || key == 262 {
+			var dx i32 = 0
+			var dy i32 = 0
+			if key == 265 {
+				dy = -1
+			} else if key == 264 {
+				dy = 1
+			} else if key == 263 {
+				dx = -1
+			} else {
+				dx = 1
+			}
+			if state == 0 {
+				startGame()
+			}
+			if state == 1 && !pendSet {
+				pendSet = true
+				pendX = dx
+				pendY = dy
+			}
+		} else if key == 257 {
+			if state == 0 || state == 2 || state == 3 {
+				startGame()
+			}
+		} else if key == 256 {
+			if state == 1 {
+				state = 0
+				say("NEON SNAKE | Arrows steer, Enter starts | 30 orbs to win")
+			}
+		}
+	}
+}
+
+func circle(cx f32, cy f32, r f32) {
+	var i i32
+	var a f32
+	var twoPi f32 = 6.2832
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for i = 0; i < 24; i++ {
+		a = (i32.f32(i) + 0.5) * twoPi / 24.0
+		gl.Vertex2f(cx + f32.cos(a) * r, cy + f32.sin(a) * r)
+	}
+	a = 0.5 * twoPi / 24.0
+	gl.Vertex2f(cx + f32.cos(a) * r, cy + f32.sin(a) * r)
+	gl.End()
+}
+
+func main() {
+	global state, snakeX, snakeY, snakeLen, dirX, dirY, foodX, foodY, stepInterval, moveTimer, trailX, trailY, trailAge, trailCount
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Neon Snake")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	placeFood()
+	say("NEON SNAKE | Arrows steer, Enter starts | Eat 30 orbs to win")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	var timeNow f32 = 0.0
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.1 {
+			delta = 0.1
+		}
+		timeNow = timeNow + delta
+		for i := 0; i < trailCount; i++ {
+			trailAge[i] = trailAge[i] + delta
+		}
+		if state == 1 {
+			moveTimer = moveTimer + delta
+			for moveTimer >= stepInterval {
+				moveTimer = moveTimer - stepInterval
+				step()
+				if state != 1 {
+					moveTimer = 0.0
+					break
+				}
+			}
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.012, 0.02, 0.05, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		gl.Color4f(0.15, 0.45, 0.6, 0.08)
+		gl.Begin(gl.LINES)
+		for i := 0; i <= 20; i++ {
+			var gx f32 = i32.f32(i) * 40.0
+			gl.Vertex2f(gx, 0.0)
+			gl.Vertex2f(gx, 600.0)
+		}
+		for i := 0; i <= 15; i++ {
+			var gy f32 = i32.f32(i) * 40.0
+			gl.Vertex2f(0.0, gy)
+			gl.Vertex2f(800.0, gy)
+		}
+		gl.End()
+		gl.Color4f(0.25, 0.85, 1.0, 0.5)
+		gl.Begin(gl.LINE_STRIP)
+		gl.Vertex2f(0.0, 0.0)
+		gl.Vertex2f(800.0, 0.0)
+		gl.Vertex2f(800.0, 600.0)
+		gl.Vertex2f(0.0, 600.0)
+		gl.Vertex2f(0.0, 0.0)
+		gl.End()
+		for i := 0; i < trailCount; i++ {
+			if trailAge[i] < 0.8 {
+				var t f32 = trailAge[i] / 0.8
+				var ta f32 = (1.0 - t) * 0.20
+				var tr f32 = 30.0 * (1.0 - 0.55 * t)
+				gl.Color4f(0.1, 0.95, 0.6, ta)
+				circle(i32.f32(trailX[i]) * 40.0 + 20.0, i32.f32(trailY[i]) * 40.0 + 20.0, tr)
+			}
+		}
+		var denom f32 = i32.f32(snakeLen - 1)
+		if denom < 1.0 {
+			denom = 1.0
+		}
+		var pulse f32 = 0.75 + 0.25 * f32.sin(timeNow * 3.0)
+		if state == 1 {
+			pulse = 1.0
+		}
+		for i := 0; i < snakeLen; i++ {
+			var t1 f32 = i32.f32(i) / denom
+			var ga f32 = 0.13 * (1.0 - 0.85 * t1) * pulse
+			var cx1 f32 = i32.f32(snakeX[i]) * 40.0 + 20.0
+			var cy1 f32 = i32.f32(snakeY[i]) * 40.0 + 20.0
+			gl.Color4f(0.1, 1.0, 0.45, ga)
+			circle(cx1, cy1, 27.0)
+		}
+		for i := snakeLen - 1; i >= 1; i-- {
+			var t2 f32 = i32.f32(i) / denom
+			var ba f32 = (0.95 - 0.5 * t2) * pulse
+			var br f32 = 0.1 + 0.12 * t2
+			var bg f32 = 0.95 - 0.4 * t2
+			var bb f32 = 0.45 - 0.25 * t2
+			var ax f32 = i32.f32(snakeX[i]) * 40.0 + 20.0
+			var ay f32 = i32.f32(snakeY[i]) * 40.0 + 20.0
+			var bx f32 = i32.f32(snakeX[i - 1]) * 40.0 + 20.0
+			var by f32 = i32.f32(snakeY[i - 1]) * 40.0 + 20.0
+			var dxp f32 = bx - ax
+			var dyp f32 = by - ay
+			var px f32 = -dyp * 19.0 / 40.0
+			var py f32 = dxp * 19.0 / 40.0
+			gl.Color4f(br, bg, bb, ba)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(ax + px, ay + py)
+			gl.Vertex2f(bx + px, by + py)
+			gl.Vertex2f(bx - px, by - py)
+			gl.Vertex2f(ax - px, ay - py)
+			gl.End()
+			circle(ax, ay, 19.0)
+		}
+		var hx f32 = i32.f32(snakeX[0]) * 40.0 + 20.0
+		var hy f32 = i32.f32(snakeY[0]) * 40.0 + 20.0
+		gl.Color4f(0.75, 1.0, 0.85, pulse)
+		circle(hx, hy, 19.0)
+		gl.Color4f(1.0, 1.0, 1.0, 0.85 * pulse)
+		circle(hx, hy, 10.0)
+		var ex f32 = hx + i32.f32(dirX) * 7.0
+		var ey f32 = hy + i32.f32(dirY) * 7.0
+		var pxh f32 = -i32.f32(dirY) * 6.0
+		var pyh f32 = i32.f32(dirX) * 6.0
+		gl.Color4f(0.02, 0.08, 0.1, 1.0)
+		circle(ex + pxh, ey + pyh, 3.2)
+		circle(ex - pxh, ey - pyh, 3.2)
+		var op f32 = f32.sin(timeNow * 5.0)
+		var fx f32 = i32.f32(foodX) * 40.0 + 20.0
+		var fy f32 = i32.f32(foodY) * 40.0 + 20.0
+		gl.Color4f(1.0, 0.3, 0.7, 0.16 + 0.05 * op)
+		circle(fx, fy, 25.0 + 4.0 * op)
+		gl.Color4f(1.0, 0.35, 0.75, 0.45)
+		circle(fx, fy, 15.0 + 2.0 * op)
+		gl.Color4f(1.0, 0.7, 0.88, 0.95)
+		circle(fx, fy, 8.0 + 1.5 * op)
+		gl.Color4f(1.0, 1.0, 1.0, 0.9)
+		circle(fx, fy, 3.5 + 0.5 * op)
+		if state == 2 {
+			var fa f32 = 0.10 + 0.08 * f32.sin(timeNow * 4.0)
+			gl.Color4f(1.0, 0.08, 0.08, fa)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(0.0, 0.0)
+			gl.Vertex2f(800.0, 0.0)
+			gl.Vertex2f(800.0, 600.0)
+			gl.Vertex2f(0.0, 600.0)
+			gl.End()
+		} else if state == 3 {
+			gl.Color4f(1.0, 0.8, 0.2, 0.09)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(0.0, 0.0)
+			gl.Vertex2f(800.0, 0.0)
+			gl.Vertex2f(800.0, 600.0)
+			gl.Vertex2f(0.0, 600.0)
+			gl.End()
+		}
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

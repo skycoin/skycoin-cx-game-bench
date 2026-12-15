@@ -1,0 +1,32 @@
+{
+  "prompt": "0004-pizza-tower",
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Pizza Stack: press space to drop the box. Press R to restart after the game ends.\nNew game. Press space to drop each box onto the one below. Reach 15 boxes to win.\nScore: 10\nScore: 20",
+    "colors": 85
+  },
+  "wall_seconds": 94.163429569,
+  "rounds": 5,
+  "tool_calls": 8,
+  "tokens_in": 91385,
+  "tokens_out": 21196,
+  "tokens_cache_read": 5655,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.01979305,
+  "agent_exit": 0,
+  "agent_report": "The game is written to `/spiffs/game.cx`, and `check` passes.\n\nPress space to drop the sliding pizza box onto the tower; any overhang breaks off and falls, so bad timing makes the boxes narrower. Land a box exactly on the one below for a perfect drop, which flashes and scores bonus points. Stack 15 boxes to win, or press R to restart after the tower falls over.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

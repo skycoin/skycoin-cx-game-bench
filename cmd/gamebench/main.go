@@ -45,7 +45,7 @@ func usagePrint() {
   tool   the check tool cx-agent calls, compiles /spiffs/game.cx
   build  compile every game of a run folder and record the result
   test   play every game of a run folder in headless Brave, save screenshots
-  site   write the gallery page, the day packages and their manifest
+  site   write the gallery page, the day packages, their index and bench.json
   serve  serve the site to play the games locally
 Run gamebench COMMAND -h for the flags of a command.`)
 }

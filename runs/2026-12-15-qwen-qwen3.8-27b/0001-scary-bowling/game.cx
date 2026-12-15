@@ -1,0 +1,633 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var playerX f32 = 0.0
+var leftHeld bool
+var rightHeld bool
+var state i32 = 0
+var power f32 = 0.0
+var powerDir i32 = 1
+var ballX f32 = 0.0
+var ballY f32 = 0.0
+var ballSpeed f32 = 8.0
+var guttered bool
+var pinState [10]i32
+var pinFallT [10]f32
+var pinDir [10]i32
+var pinX [10]f32
+var pinY [10]f32
+var frame i32 = 0
+var rollIdx i32 = 0
+var score i32 = 0
+var startDown i32 = 0
+var settleT f32 = 0.0
+var flicker f32 = 1.0
+var flickerT f32 = 0.0
+var timeNow f32 = 0.0
+var crawlyT f32 = 0.0
+
+func projX(wx f32, wy f32) (sx f32) {
+	sx = 400.0 + wx * (225.0 - 14.5 * wy)
+}
+
+func projY(wy f32) (sy f32) {
+	sy = 560.0 - wy * 41.0
+}
+
+func projScale(wy f32) (s f32) {
+	s = 1.0 - wy * 0.065
+}
+
+func circle(cx f32, cy f32, r f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for a := 0; a <= 12; a++ {
+		var ang f32 = i32.f32(a) * 0.5236
+		gl.Vertex2f(cx + r * f32.cos(ang), cy + r * f32.sin(ang))
+	}
+	gl.End()
+}
+
+func drawPinBody(s f32, bone f32, glow f32) {
+	var h f32 = 60.0 * s
+	gl.Color3f(bone, bone * 0.97, bone * 0.85)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(-7.0 * s, 0.0)
+	gl.Vertex2f(7.0 * s, 0.0)
+	gl.Vertex2f(3.0 * s, h * 0.55)
+	gl.Vertex2f(-3.0 * s, h * 0.55)
+	gl.End()
+	gl.Color3f(bone * 0.92, bone * 0.9, bone * 0.78)
+	gl.Begin(gl.LINES)
+	gl.Vertex2f(0.0, 0.0)
+	gl.Vertex2f(0.0, h * 0.55)
+	gl.Vertex2f(-10.0 * s, h * 0.16)
+	gl.Vertex2f(10.0 * s, h * 0.16)
+	gl.Vertex2f(-11.0 * s, h * 0.27)
+	gl.Vertex2f(11.0 * s, h * 0.27)
+	gl.Vertex2f(-9.0 * s, h * 0.38)
+	gl.Vertex2f(9.0 * s, h * 0.38)
+	gl.Vertex2f(-2.5 * s, 0.0)
+	gl.Vertex2f(-10.0 * s, h * 0.16)
+	gl.Vertex2f(2.5 * s, 0.0)
+	gl.Vertex2f(10.0 * s, h * 0.16)
+	gl.End()
+	var csy f32 = h * 0.66
+	var cr f32 = 8.0 * s
+	gl.Color3f(bone, bone * 0.98, bone * 0.86)
+	circle(0.0, csy, cr)
+	gl.Color4f(0.9 * glow, 0.08 * glow, 0.05 * glow, 1.0)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(-4.5 * s, csy - 1.6 * s)
+	gl.Vertex2f(-2.4 * s, csy - 1.6 * s)
+	gl.Vertex2f(-2.4 * s, csy + 0.9 * s)
+	gl.Vertex2f(-4.5 * s, csy + 0.9 * s)
+	gl.Vertex2f(2.4 * s, csy - 1.6 * s)
+	gl.Vertex2f(4.5 * s, csy - 1.6 * s)
+	gl.Vertex2f(4.5 * s, csy + 0.9 * s)
+	gl.Vertex2f(2.4 * s, csy + 0.9 * s)
+	gl.End()
+}
+
+func drawPin(i i32) {
+	global pinState, pinFallT, pinDir, pinX, pinY, flicker, timeNow
+	var sx f32 = projX(pinX[i], pinY[i])
+	var sy f32 = projY(pinY[i])
+	var s f32 = projScale(pinY[i])
+	var bone f32 = 0.8 * flicker
+	var glow f32 = flicker * (0.55 + 0.45 * f32.sin(timeNow * 3.0 + i32.f32(i) * 1.7))
+	if pinState[i] == 0 {
+		gl.PushMatrix()
+		gl.Translatef(sx, sy, 0.0)
+		drawPinBody(s, bone, glow)
+		gl.PopMatrix()
+	} else if pinState[i] == 1 {
+		var t f32 = pinFallT[i]
+		if t < 0.0 {
+			t = 0.0
+		}
+		var ang f32 = -t * 95.0 * i32.f32(pinDir[i])
+		gl.PushMatrix()
+		gl.Translatef(sx, sy, 0.0)
+		gl.Rotatef(ang, 0.0, 0.0, 1.0)
+		drawPinBody(s, bone * (1.0 - 0.4 * t), glow)
+		gl.PopMatrix()
+	} else {
+		gl.Color3f(bone * 0.55, bone * 0.53, bone * 0.45)
+		gl.Begin(gl.LINES)
+		gl.Vertex2f(sx - 6.0 * s, sy)
+		gl.Vertex2f(sx + 3.0 * s, sy - 2.0 * s)
+		gl.Vertex2f(sx + 1.0 * s, sy + 2.0 * s)
+		gl.Vertex2f(sx + 8.0 * s, sy + 3.0 * s)
+		gl.Vertex2f(sx - 3.0 * s, sy + 3.0 * s)
+		gl.Vertex2f(sx + 5.0 * s, sy + 5.0 * s)
+		gl.End()
+		circle(sx - 9.0 * s, sy + 1.0 * s, 3.0 * s)
+	}
+}
+
+func drawBall(sx f32, sy f32, r f32) {
+	gl.Color4f(0.6, 0.05, 0.05, 0.15)
+	circle(sx, sy, r * 1.5)
+	gl.Color3f(0.3, 0.04, 0.06)
+	circle(sx, sy, r)
+	gl.Color3f(0.52, 0.09, 0.11)
+	circle(sx - r * 0.3, sy - r * 0.3, r * 0.4)
+	gl.Color3f(0.08, 0.0, 0.02)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(sx - r * 0.35, sy + r * 0.05)
+	gl.Vertex2f(sx - r * 0.12, sy + r * 0.05)
+	gl.Vertex2f(sx - r * 0.12, sy + r * 0.3)
+	gl.Vertex2f(sx - r * 0.35, sy + r * 0.3)
+	gl.Vertex2f(sx + r * 0.02, sy + r * 0.05)
+	gl.Vertex2f(sx + r * 0.25, sy + r * 0.05)
+	gl.Vertex2f(sx + r * 0.25, sy + r * 0.3)
+	gl.Vertex2f(sx + r * 0.02, sy + r * 0.3)
+	gl.End()
+}
+
+func drawCrawler() {
+	global timeNow, crawlyT
+	var lit bool = crawlyT > 2.5
+	var wy f32 = 1.2 + 6.8 * (0.5 + 0.5 * f32.sin(timeNow * 0.33))
+	var wx f32 = 1.1 + 0.04 * f32.sin(timeNow * 2.3)
+	for k := 0; k < 5; k++ {
+		var sway f32 = f32.sin(timeNow * 5.0 + i32.f32(k) * 1.4)
+		var syw f32 = wy - i32.f32(k) * 0.3
+		var sxw f32 = wx + 0.05 * sway
+		var s f32 = projScale(syw)
+		var px f32 = projX(sxw, syw)
+		var py f32 = projY(syw)
+		var r f32 = (7.0 - i32.f32(k) * 0.8) * s
+		if k == 0 && lit {
+			gl.Color3f(0.95, 0.12, 0.1)
+		} else if k == 0 {
+			gl.Color3f(0.16, 0.34, 0.2)
+		} else {
+			gl.Color3f(0.1, 0.24, 0.14)
+		}
+		circle(px, py, r)
+	}
+	var ehx f32 = projX(wx, wy)
+	var ehy f32 = projY(wy)
+	var es f32 = projScale(wy)
+	gl.Color4f(1.0, 0.05, 0.05, 0.9)
+	circle(ehx - 2.5 * es, ehy + 1.5 * es, 1.6 * es)
+	circle(ehx + 2.5 * es, ehy + 1.5 * es, 1.6 * es)
+}
+
+func drawScene() {
+	global flicker, timeNow, playerX, state, power, ballX, ballY
+	gl.Color3f(0.045, 0.035, 0.06)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(0.0, 140.0)
+	gl.Vertex2f(800.0, 140.0)
+	gl.Vertex2f(800.0, 600.0)
+	gl.Vertex2f(0.0, 600.0)
+	gl.End()
+	gl.Color3f(0.55 * flicker, 0.58 * flicker, 0.66 * flicker)
+	circle(650.0, 75.0, 30.0)
+	gl.Color4f(0.7, 0.72, 0.8, 0.12)
+	circle(650.0, 75.0, 48.0)
+	gl.Color3f(0.06, 0.04, 0.09)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(320.0, 150.0)
+	gl.Vertex2f(480.0, 150.0)
+	gl.Vertex2f(469.0, 108.0)
+	gl.Vertex2f(331.0, 108.0)
+	gl.End()
+	for l := 0; l < 6; l++ {
+		var lx f32 = 345.0 + i32.f32(l) * 22.0
+		var lb f32 = flicker * (0.45 + 0.55 * f32.sin(timeNow * 11.0 + i32.f32(l) * 2.1))
+		if lb < 0.0 {
+			lb = 0.0
+		}
+		gl.Color3f(0.85 * lb, 0.55 * lb, 0.2 * lb)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(lx, 112.0)
+		gl.Vertex2f(lx + 5.0, 112.0)
+		gl.Vertex2f(lx + 5.0, 119.0)
+		gl.Vertex2f(lx, 119.0)
+		gl.End()
+	}
+	gl.Color3f(0.42 * flicker, 0.4 * flicker, 0.45 * flicker)
+	circle(400.0, 130.0, 16.0)
+	var eg f32 = 0.5 + 0.5 * f32.sin(timeNow * 2.2)
+	gl.Color4f(0.95 * flicker, 0.1 * flicker, 0.08 * flicker, 0.5 + 0.5 * eg)
+	circle(394.0, 128.0, 3.2)
+	circle(406.0, 128.0, 3.2)
+	gl.Color3f(0.02, 0.02, 0.03)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(115.0, 560.0)
+	gl.Vertex2f(175.0, 560.0)
+	gl.Vertex2f(320.0, 150.0)
+	gl.Vertex2f(299.0, 150.0)
+	gl.Vertex2f(625.0, 560.0)
+	gl.Vertex2f(685.0, 560.0)
+	gl.Vertex2f(480.0, 150.0)
+	gl.Vertex2f(501.0, 150.0)
+	gl.End()
+	gl.Color3f(0.42 * flicker, 0.33 * flicker, 0.2 * flicker)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(175.0, 560.0)
+	gl.Vertex2f(625.0, 560.0)
+	gl.Vertex2f(480.0, 150.0)
+	gl.Vertex2f(320.0, 150.0)
+	gl.End()
+	gl.Color3f(0.28 * flicker, 0.22 * flicker, 0.13 * flicker)
+	gl.Begin(gl.LINES)
+	gl.Vertex2f(projX(-1.0, 0.2), projY(0.2))
+	gl.Vertex2f(projX(-1.0, 9.6), projY(9.6))
+	gl.Vertex2f(projX(-0.5, 0.2), projY(0.2))
+	gl.Vertex2f(projX(-0.5, 9.6), projY(9.6))
+	gl.Vertex2f(projX(0.0, 0.2), projY(0.2))
+	gl.Vertex2f(projX(0.0, 9.6), projY(9.6))
+	gl.Vertex2f(projX(0.5, 0.2), projY(0.2))
+	gl.Vertex2f(projX(0.5, 9.6), projY(9.6))
+	gl.Vertex2f(projX(1.0, 0.2), projY(0.2))
+	gl.Vertex2f(projX(1.0, 9.6), projY(9.6))
+	gl.End()
+	gl.Color3f(0.1 * flicker, 0.05 * flicker, 0.05 * flicker)
+	gl.Begin(gl.LINES)
+	gl.Vertex2f(projX(-1.0, 0.1), projY(0.1))
+	gl.Vertex2f(projX(1.0, 9.7), projY(9.7))
+	gl.End()
+	gl.Color3f(0.55 * flicker, 0.12 * flicker, 0.08 * flicker)
+	gl.Begin(gl.TRIANGLES)
+	for ar := 0; ar < 5; ar++ {
+		var ax f32 = -0.75 + i32.f32(ar) * 0.375
+		gl.Vertex2f(projX(ax - 0.12, 3.7), projY(3.7))
+		gl.Vertex2f(projX(ax + 0.12, 3.7), projY(3.7))
+		gl.Vertex2f(projX(ax, 4.4), projY(4.4))
+	}
+	gl.End()
+	drawPin(6)
+	drawPin(7)
+	drawPin(8)
+	drawPin(9)
+	drawPin(3)
+	drawPin(4)
+	drawPin(5)
+	drawPin(1)
+	drawPin(2)
+	drawPin(0)
+	drawCrawler()
+	if state == 0 || state == 1 {
+		gl.Color4f(0.9, 0.9, 0.95, 0.2)
+		gl.Begin(gl.LINES)
+		for d := 0; d < 6; d++ {
+			var y0 f32 = 0.9 + i32.f32(d) * 1.3
+			gl.Vertex2f(projX(playerX, y0), projY(y0))
+			gl.Vertex2f(projX(playerX, y0 + 0.65), projY(y0 + 0.65))
+		}
+		gl.End()
+	}
+	if state == 0 || state == 1 {
+		drawBall(projX(playerX, 0.0), 566.0, 20.0)
+	} else if state == 2 {
+		drawBall(projX(ballX, ballY), projY(ballY), 20.0 * projScale(ballY))
+	}
+	var px0 f32 = 726.0
+	var px1 f32 = 758.0
+	var py0 f32 = 150.0
+	var py1 f32 = 490.0
+	gl.Color3f(0.5, 0.45, 0.5)
+	gl.Begin(gl.LINES)
+	gl.Vertex2f(px0, py0)
+	gl.Vertex2f(px1, py0)
+	gl.Vertex2f(px1, py0)
+	gl.Vertex2f(px1, py1)
+	gl.Vertex2f(px1, py1)
+	gl.Vertex2f(px0, py1)
+	gl.Vertex2f(px0, py1)
+	gl.Vertex2f(px0, py0)
+	gl.End()
+	var pw f32 = power / 100.0
+	var fh f32 = 336.0 * pw
+	gl.Color3f(0.25 + 0.7 * pw, 0.6 - 0.45 * pw, 0.15)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(px0 + 3.0, py1 - 3.0)
+	gl.Vertex2f(px1 - 3.0, py1 - 3.0)
+	gl.Vertex2f(px1 - 3.0, py1 - 3.0 - fh)
+	gl.Vertex2f(px0 + 3.0, py1 - 3.0 - fh)
+	gl.End()
+	if state == 4 {
+		gl.Color4f(0.0, 0.0, 0.0, 0.55)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(0.0, 0.0)
+		gl.Vertex2f(800.0, 0.0)
+		gl.Vertex2f(800.0, 600.0)
+		gl.Vertex2f(0.0, 600.0)
+		gl.End()
+		gl.Color3f(0.75, 0.73, 0.68)
+		circle(400.0, 250.0, 64.0)
+		var og f32 = 0.6 + 0.4 * f32.sin(timeNow * 2.0)
+		gl.Color4f(0.95, 0.1, 0.08, og)
+		circle(376.0, 236.0, 15.0)
+		circle(424.0, 236.0, 15.0)
+		gl.Color3f(0.1, 0.1, 0.12)
+		gl.Begin(gl.LINES)
+		gl.Vertex2f(384.0, 286.0)
+		gl.Vertex2f(384.0, 300.0)
+		gl.Vertex2f(400.0, 288.0)
+		gl.Vertex2f(400.0, 304.0)
+		gl.Vertex2f(416.0, 286.0)
+		gl.Vertex2f(416.0, 300.0)
+		gl.End()
+	}
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global leftHeld, rightHeld, state, power, powerDir, ballX, ballY, ballSpeed, guttered, playerX
+	if key == 263 {
+		leftHeld = action != 0
+	}
+	if key == 262 {
+		rightHeld = action != 0
+	}
+	if key == 32 {
+		if action == 1 && state == 0 {
+			state = 1
+			power = 0.0
+			powerDir = 1
+		}
+		if action == 0 && state == 1 {
+			state = 2
+			ballX = playerX
+			ballY = 0.0
+			ballSpeed = 6.5 + power * 0.055
+			if playerX > 1.02 {
+				guttered = true
+				ballX = 1.15
+			} else if playerX < -1.02 {
+				guttered = true
+				ballX = -1.15
+			} else {
+				guttered = false
+			}
+		}
+	}
+	if key == 257 || key == 256 {
+		if state == 4 {
+			resetGame()
+		}
+	}
+}
+
+func resetGame() {
+	global playerX, state, power, powerDir, ballX, ballY, ballSpeed, guttered, pinState, pinFallT, pinDir, pinX, pinY, frame, rollIdx, score, startDown, settleT
+	playerX = 0.0
+	state = 0
+	power = 0.0
+	powerDir = 1
+	ballX = 0.0
+	ballY = 0.0
+	ballSpeed = 8.0
+	guttered = false
+	frame = 0
+	rollIdx = 0
+	score = 0
+	startDown = 0
+	settleT = 0.0
+	pinX[0] = 0.0
+	pinY[0] = 8.6
+	pinX[1] = -0.25
+	pinY[1] = 9.0
+	pinX[2] = 0.25
+	pinY[2] = 9.0
+	pinX[3] = -0.5
+	pinY[3] = 9.4
+	pinX[4] = 0.0
+	pinY[4] = 9.4
+	pinX[5] = 0.5
+	pinY[5] = 9.4
+	pinX[6] = -0.75
+	pinY[6] = 9.8
+	pinX[7] = -0.25
+	pinY[7] = 9.8
+	pinX[8] = 0.25
+	pinY[8] = 9.8
+	pinX[9] = 0.75
+	pinY[9] = 9.8
+	for r := 0; r < 10; r++ {
+		pinState[r] = 0
+		pinFallT[r] = 0.0
+		pinDir[r] = 1
+	}
+	string.PrintLine("MIDNIGHT LANES - the alley is quiet. Too quiet.")
+	string.PrintLine("Aim with the left and right arrows. Hold space to charge, let go to bowl.")
+	string.PrintLine("Ten frames, score is the skeleton pins you sink. Do not look at the gutter.")
+	string.PrintLine("Frame 1 - ball 1. Pins standing: 10")
+}
+
+func countDown() (c i32) {
+	global pinState
+	c = 0
+	for d := 0; d < 10; d++ {
+		if pinState[d] > 0 {
+			c = c + 1
+		}
+	}
+}
+
+func knockPin(idx i32, dir i32, delay f32) {
+	global pinState, pinFallT, pinDir
+	if pinState[idx] == 0 {
+		pinState[idx] = 1
+		pinFallT[idx] = delay
+		pinDir[idx] = dir
+	}
+}
+
+func finishRoll() {
+	global state, score, startDown, pinState, pinFallT, pinDir, frame, rollIdx, ballX, ballY, guttered, playerX
+	var down i32 = countDown()
+	var knocked i32 = down - startDown
+	var oldRoll i32 = rollIdx
+	score = score + knocked
+	if knocked == 10 && oldRoll == 0 {
+		string.PrintLine("STRIKE! Ten bones shatter and the lights surge.")
+	} else if oldRoll == 1 && down == 10 {
+		string.PrintLine("SPARE. The last pin crumbles. Something in the dark claps.")
+	} else if knocked == 0 {
+		string.PrintLine("The ball rolls back on its own. It is laughing.")
+	} else {
+		string.PrintLine(string.Concatenation(string.Concatenation(i32.str(knocked), " pins down. Score: "), i32.str(score)))
+	}
+	if down >= 10 {
+		frame = frame + 1
+		rollIdx = 0
+	} else if oldRoll == 0 {
+		rollIdx = 1
+	} else {
+		frame = frame + 1
+		rollIdx = 0
+	}
+	if frame >= 10 {
+		state = 4
+		string.PrintLine(string.Concatenation("The last light dies. Final score: ", i32.str(score)))
+		if score >= 90 {
+			string.PrintLine("You are the ghost of the midnight lanes. It bows to you.")
+		} else if score >= 60 {
+			string.PrintLine("Not bad for a living thing. It wants a rematch.")
+		} else {
+			string.PrintLine("It is still hungry.")
+		}
+		string.PrintLine("Press Enter or Escape to bowl again.")
+	} else {
+		if down >= 10 || oldRoll == 1 {
+			for p := 0; p < 10; p++ {
+				pinState[p] = 0
+				pinFallT[p] = 0.0
+				pinDir[p] = 1
+			}
+		}
+		ballX = playerX
+		ballY = 0.0
+		guttered = false
+		startDown = countDown()
+		state = 0
+		if rollIdx == 0 {
+			string.PrintLine(string.Concatenation(string.Concatenation(string.Concatenation("Frame ", i32.str(frame + 1)), " - ball 1. Pins standing: "), i32.str(10 - startDown)))
+		} else {
+			string.PrintLine(string.Concatenation(string.Concatenation(string.Concatenation("Frame ", i32.str(frame + 1)), " - ball 2. Pins standing: "), i32.str(10 - startDown)))
+		}
+	}
+}
+
+func main() {
+	global playerX, leftHeld, rightHeld, state, power, powerDir, ballX, ballY, ballSpeed, guttered, pinState, pinFallT, pinDir, pinX, pinY, settleT, flicker, flickerT, timeNow, crawlyT
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Midnight Lanes")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	resetGame()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.1 {
+			delta = 0.1
+		}
+		if delta < 0.0 {
+			delta = 0.0
+		}
+		timeNow = timeNow + delta
+		flickerT = flickerT - delta
+		if flickerT <= 0.0 {
+			flickerT = 0.03 + i32.f32(i32.rand(0, 25)) / 100.0
+			if i32.rand(0, 14) == 0 {
+				flicker = 0.3 + i32.f32(i32.rand(0, 30)) / 100.0
+			} else {
+				flicker = 0.8 + i32.f32(i32.rand(0, 21)) / 100.0
+			}
+		}
+		crawlyT = crawlyT - delta
+		if crawlyT <= 0.0 {
+			crawlyT = 3.0 + i32.f32(i32.rand(0, 90)) / 10.0
+		}
+		if state == 0 || state == 1 {
+			if leftHeld {
+				playerX = playerX - 2.4 * delta
+			}
+			if rightHeld {
+				playerX = playerX + 2.4 * delta
+			}
+			if playerX < -1.3 {
+				playerX = -1.3
+			}
+			if playerX > 1.3 {
+				playerX = 1.3
+			}
+		}
+		if state == 1 {
+			power = power + 95.0 * i32.f32(powerDir) * delta
+			if power >= 100.0 {
+				power = 100.0
+				powerDir = -1
+			}
+			if power <= 0.0 {
+				power = 0.0
+				powerDir = 1
+			}
+		}
+		if state == 2 {
+			ballY = ballY + ballSpeed * delta
+			if !guttered {
+				for p := 0; p < 10; p++ {
+					if pinState[p] == 0 {
+						var dx f32 = pinX[p] - ballX
+						var dy f32 = pinY[p] - ballY
+						if dx * dx + dy * dy < 0.09 {
+							var ddir i32 = i32.rand(0, 2) * 2 - 1
+							if dx > 0.0 {
+								ddir = 1
+							} else if dx < 0.0 {
+								ddir = -1
+							}
+							knockPin(p, ddir, 0.0)
+							for q := 0; q < 10; q++ {
+								if pinState[q] == 0 {
+									var ex f32 = pinX[q] - pinX[p]
+									var ey f32 = pinY[q] - pinY[p]
+									if ex * ex + ey * ey < 0.29 {
+										knockPin(q, ddir, i32.f32(i32.rand(0, 6)) / 25.0)
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if ballY > 10.3 {
+				state = 3
+				settleT = 1.1
+			}
+		}
+		for p := 0; p < 10; p++ {
+			if pinState[p] == 1 {
+				var was f32 = pinFallT[p]
+				pinFallT[p] = pinFallT[p] + delta
+				if was <= 0.0 && pinFallT[p] > 0.0 {
+					for q := 0; q < 10; q++ {
+						if pinState[q] == 0 {
+							var ex f32 = pinX[q] - pinX[p]
+							var ey f32 = pinY[q] - pinY[p]
+							if ex * ex + ey * ey < 0.34 {
+								knockPin(q, pinDir[p], 0.03 + i32.f32(i32.rand(0, 4)) / 100.0)
+							}
+						}
+					}
+				}
+				if pinFallT[p] > 1.0 {
+					pinState[p] = 2
+				}
+			}
+		}
+		if state == 3 {
+			settleT = settleT - delta
+			if settleT <= 0.0 {
+				finishRoll()
+			}
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.015, 0.012, 0.025, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		drawScene()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

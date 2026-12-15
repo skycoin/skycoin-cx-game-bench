@@ -1,0 +1,32 @@
+{
+  "prompt": "0003-submarine-rescue",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "New dive! Rescue 5 divers.\nDEEP RESCUE - save 5 divers stuck on the rocks.\nArrow keys steer the yellow submarine. Touch a diver to pick him up, then surface at the boat.\nOxygen runs down underwater and refills at the surface. Avoid the jellyfish (3 lives).",
+    "colors": 256
+  },
+  "wall_seconds": 253.619605886,
+  "rounds": 4,
+  "tool_calls": 4,
+  "tokens_in": 82561,
+  "tokens_out": 36086,
+  "tokens_cache_read": 4524,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.5268868000000001,
+  "agent_exit": 0,
+  "agent_report": "I wrote the game to `/spiffs/game.cx`, and `check` passes (it compiles). I haven't played it, so the controls and difficulty are untested.\n\n**How to play:** Steer the yellow submarine with the arrow keys. Touch the glowing divers on the cave floor to pick them up. Then surface at the boat in the open section of the cave roof, where a green arrow points the way once you're carrying someone. Your oxygen bar drains while you're underwater and refills at the surface. Rescue all 5 divers to win. You lose if the oxygen runs out or the jellyfish sting you 3 times. Press Enter or Space to restart after a win or a loss.\n\nThe game prints the title, controls and score events (pickups, rescues, stings) under the canvas. Lives, rescued divers and carried divers are also drawn on the canvas.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

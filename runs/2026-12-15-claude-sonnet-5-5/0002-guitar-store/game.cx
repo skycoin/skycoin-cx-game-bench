@@ -1,0 +1,592 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var px f32 = 120.0
+var leftHeld bool
+var rightHeld bool
+var grabPressed bool
+var restartPressed bool
+var held i32 = -1
+var slotColor [8]i32
+var slotTimer [8]f32
+var custActive [3]i32
+var custColor [3]i32
+var custShirt [3]i32
+var custPat [3]f32
+var custMax [3]f32
+var money i32 = 0
+var missed i32 = 0
+var dayTime f32 = 0.0
+var spawnTimer f32 = 1.0
+var state i32 = 0
+var fbTimer f32 = 0.0
+var fbGood bool = true
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global leftHeld, rightHeld, grabPressed, restartPressed
+	if key == 263 || key == 65 {
+		leftHeld = action != 0
+	}
+	if key == 262 || key == 68 {
+		rightHeld = action != 0
+	}
+	if key == 32 && action == 1 {
+		grabPressed = true
+	}
+	if key == 257 && action == 1 {
+		restartPressed = true
+	}
+}
+
+func colorName(c i32) (s str) {
+	s = "red"
+	if c == 1 {
+		s = "blue"
+	}
+	if c == 2 {
+		s = "green"
+	}
+	if c == 3 {
+		s = "yellow"
+	}
+	if c == 4 {
+		s = "orange"
+	}
+	if c == 5 {
+		s = "purple"
+	}
+}
+
+func setColor(c i32) {
+	if c == 0 {
+		gl.Color3f(0.85, 0.12, 0.12)
+	} else if c == 1 {
+		gl.Color3f(0.15, 0.35, 0.92)
+	} else if c == 2 {
+		gl.Color3f(0.15, 0.7, 0.25)
+	} else if c == 3 {
+		gl.Color3f(0.96, 0.85, 0.15)
+	} else if c == 4 {
+		gl.Color3f(0.96, 0.5, 0.1)
+	} else {
+		gl.Color3f(0.6, 0.25, 0.8)
+	}
+}
+
+func setShirt(s i32) {
+	k := s % 4
+	if k == 0 {
+		gl.Color3f(0.35, 0.55, 0.6)
+	} else if k == 1 {
+		gl.Color3f(0.7, 0.7, 0.75)
+	} else if k == 2 {
+		gl.Color3f(0.55, 0.35, 0.5)
+	} else {
+		gl.Color3f(0.45, 0.6, 0.4)
+	}
+}
+
+func fillRect(x f32, y f32, w f32, h f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x, y)
+	gl.Vertex2f(x+w, y)
+	gl.Vertex2f(x+w, y+h)
+	gl.Vertex2f(x, y+h)
+	gl.End()
+}
+
+func fillCircle(cx f32, cy f32, r f32) {
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for i := 0; i <= 24; i++ {
+		a := 6.2831853 * i32.f32(i) / 24.0
+		gl.Vertex2f(cx+r*f32.cos(a), cy+r*f32.sin(a))
+	}
+	gl.End()
+}
+
+func drawGuitar(x f32, y f32, c i32, s f32) {
+	// neck and head
+	gl.Color3f(0.3, 0.18, 0.08)
+	fillRect(x-4.0*s, y+20.0*s, 8.0*s, 140.0*s)
+	gl.Color3f(0.17, 0.1, 0.05)
+	fillRect(x-7.0*s, y+160.0*s, 14.0*s, 24.0*s)
+	gl.Color3f(0.85, 0.85, 0.8)
+	fillRect(x-10.0*s, y+166.0*s, 3.0*s, 5.0*s)
+	fillRect(x-10.0*s, y+176.0*s, 3.0*s, 5.0*s)
+	fillRect(x+7.0*s, y+166.0*s, 3.0*s, 5.0*s)
+	fillRect(x+7.0*s, y+176.0*s, 3.0*s, 5.0*s)
+	// body outline
+	gl.Color3f(0.1, 0.06, 0.03)
+	fillCircle(x, y, 28.0*s)
+	fillCircle(x, y+32.0*s, 21.0*s)
+	// body
+	setColor(c)
+	fillCircle(x, y, 26.0*s)
+	fillCircle(x, y+32.0*s, 19.0*s)
+	fillRect(x-17.0*s, y+10.0*s, 34.0*s, 24.0*s)
+	// gloss
+	gl.Color4f(1.0, 1.0, 1.0, 0.25)
+	fillCircle(x-9.0*s, y-2.0*s, 10.0*s)
+	// sound hole, bridge, strings
+	gl.Color3f(0.08, 0.05, 0.03)
+	fillCircle(x, y+10.0*s, 8.0*s)
+	fillRect(x-10.0*s, y-16.0*s, 20.0*s, 4.0*s)
+	gl.Color3f(0.9, 0.9, 0.85)
+	fillRect(x-0.7*s, y-13.0*s, 1.4*s, 172.0*s)
+}
+
+func drawHeart(x f32, y f32, alive bool) {
+	if alive {
+		gl.Color3f(0.9, 0.1, 0.2)
+	} else {
+		gl.Color3f(0.25, 0.25, 0.3)
+	}
+	fillCircle(x-5.0, y+4.0, 6.0)
+	fillCircle(x+5.0, y+4.0, 6.0)
+	gl.Begin(gl.TRIANGLES)
+	gl.Vertex2f(x-10.5, y+2.0)
+	gl.Vertex2f(x+10.5, y+2.0)
+	gl.Vertex2f(x, y-11.0)
+	gl.End()
+}
+
+func drawBackground() {
+	// wall
+	gl.Begin(gl.QUADS)
+	gl.Color3f(0.35, 0.2, 0.14)
+	gl.Vertex2f(0.0, 170.0)
+	gl.Vertex2f(800.0, 170.0)
+	gl.Color3f(0.2, 0.11, 0.1)
+	gl.Vertex2f(800.0, 600.0)
+	gl.Vertex2f(0.0, 600.0)
+	gl.End()
+	// wall panel stripes
+	gl.Color4f(0.0, 0.0, 0.0, 0.18)
+	for i := 0; i < 20; i++ {
+		fillRect(40.0*i32.f32(i), 170.0, 3.0, 430.0)
+	}
+	// floor
+	gl.Color3f(0.55, 0.38, 0.22)
+	fillRect(0.0, 0.0, 800.0, 170.0)
+	for j := 0; j < 6; j++ {
+		gl.Color3f(0.45, 0.3, 0.17)
+		fillRect(0.0, 28.0*i32.f32(j), 800.0, 2.0)
+	}
+	// baseboard
+	gl.Color3f(0.15, 0.08, 0.05)
+	fillRect(0.0, 166.0, 800.0, 6.0)
+	// counter
+	gl.Color3f(0.4, 0.22, 0.1)
+	fillRect(0.0, 95.0, 225.0, 65.0)
+	gl.Color3f(0.3, 0.16, 0.07)
+	fillRect(8.0, 103.0, 209.0, 49.0)
+	gl.Color3f(0.75, 0.55, 0.3)
+	fillRect(0.0, 158.0, 232.0, 16.0)
+	gl.Color3f(0.55, 0.38, 0.2)
+	fillRect(0.0, 158.0, 232.0, 3.0)
+}
+
+func drawWall(t f32) {
+	global slotColor, px
+	for i := 0; i < 8; i++ {
+		sx := 270.0 + 65.0*i32.f32(i)
+		near := px > 235.0 && f32.abs(px-sx) < 32.0
+		if near {
+			gl.Color4f(1.0, 0.95, 0.5, 0.2)
+			fillRect(sx-33.0, 180.0, 66.0, 250.0)
+		}
+		// hook
+		gl.Color3f(0.8, 0.8, 0.75)
+		fillRect(sx-3.0, 410.0, 6.0, 10.0)
+		if slotColor[i] >= 0 {
+			gl.Color3f(0.7, 0.7, 0.65)
+			fillRect(sx-1.0, 399.0, 2.0, 13.0)
+			drawGuitar(sx, 215.0, slotColor[i], 1.0)
+		} else {
+			gl.Color4f(0.0, 0.0, 0.0, 0.25)
+			fillRect(sx-24.0, 188.0, 48.0, 210.0)
+		}
+	}
+}
+
+func drawCustomers(t f32) {
+	global custActive, custColor, custShirt, custPat, custMax
+	for i := 0; i < 3; i++ {
+		if custActive[i] == 1 {
+			x := 45.0 + 65.0*i32.f32(i)
+			frac := custPat[i] / custMax[i]
+			bob := f32.sin(t*3.0+i32.f32(i)*2.0) * 2.0
+			// body
+			setShirt(custShirt[i])
+			fillRect(x-19.0, 175.0, 38.0, 58.0+bob)
+			// hair and face
+			gl.Color3f(0.2, 0.12, 0.08)
+			fillCircle(x, 259.0+bob, 17.0)
+			if frac < 0.35 {
+				gl.Color3f(0.95, 0.45, 0.4)
+			} else {
+				gl.Color3f(0.95, 0.76, 0.6)
+			}
+			fillCircle(x, 253.0+bob, 15.0)
+			gl.Color3f(0.1, 0.08, 0.08)
+			fillCircle(x-5.0, 255.0+bob, 2.0)
+			fillCircle(x+5.0, 255.0+bob, 2.0)
+			fillRect(x-4.0, 246.0+bob, 8.0, 2.0)
+			if frac < 0.35 {
+				fillRect(x-9.0, 261.0+bob, 7.0, 2.0)
+				fillRect(x+2.0, 261.0+bob, 7.0, 2.0)
+			}
+			// speech bubble
+			gl.Color3f(0.97, 0.97, 0.9)
+			fillRect(x-28.0, 296.0, 56.0, 58.0)
+			gl.Begin(gl.TRIANGLES)
+			gl.Vertex2f(x-7.0, 297.0)
+			gl.Vertex2f(x+7.0, 297.0)
+			gl.Vertex2f(x, 286.0)
+			gl.End()
+			drawGuitar(x, 305.0, custColor[i], 0.22)
+			// patience bar
+			gl.Color3f(0.1, 0.08, 0.08)
+			fillRect(x-25.0, 360.0, 50.0, 8.0)
+			gl.Color3f(1.0-frac, frac, 0.1)
+			fillRect(x-24.0, 361.0, 48.0*frac, 6.0)
+		}
+	}
+}
+
+func drawPlayer(t f32) {
+	global px, held, leftHeld, rightHeld
+	swing := 0.0
+	if leftHeld != rightHeld {
+		swing = f32.sin(t*14.0) * 4.0
+	}
+	// legs
+	gl.Color3f(0.15, 0.2, 0.4)
+	fillRect(px-11.0, 40.0+swing*0.5, 9.0, 32.0)
+	fillRect(px+2.0, 40.0-swing*0.5, 9.0, 32.0)
+	// shoes
+	gl.Color3f(0.1, 0.08, 0.08)
+	fillRect(px-13.0, 36.0+swing*0.5, 12.0, 6.0)
+	fillRect(px+1.0, 36.0-swing*0.5, 12.0, 6.0)
+	// held guitar (behind torso arm)
+	if held >= 0 {
+		drawGuitar(px+24.0, 62.0, held, 0.5)
+	}
+	// torso with apron
+	gl.Color3f(0.85, 0.25, 0.2)
+	fillRect(px-14.0, 70.0, 28.0, 38.0)
+	gl.Color3f(0.95, 0.9, 0.8)
+	fillRect(px-9.0, 70.0, 18.0, 24.0)
+	// arm
+	gl.Color3f(0.85, 0.25, 0.2)
+	if held >= 0 {
+		fillRect(px+8.0, 88.0, 16.0, 7.0)
+	} else {
+		fillRect(px+10.0, 78.0, 6.0, 24.0)
+	}
+	// head and cap
+	gl.Color3f(0.95, 0.76, 0.6)
+	fillCircle(px, 120.0, 13.0)
+	gl.Color3f(0.1, 0.08, 0.08)
+	fillCircle(px+4.0, 122.0, 2.0)
+	gl.Color3f(0.15, 0.5, 0.3)
+	fillRect(px-14.0, 125.0, 28.0, 7.0)
+	fillRect(px-11.0, 130.0, 22.0, 8.0)
+}
+
+func drawHUD() {
+	global dayTime, money, missed
+	frac := dayTime / 100.0
+	if frac > 1.0 {
+		frac = 1.0
+	}
+	gl.Color3f(0.08, 0.05, 0.05)
+	fillRect(18.0, 576.0, 764.0, 16.0)
+	gl.Color3f(0.95, 0.75, 0.2)
+	fillRect(20.0, 578.0, 760.0*frac, 12.0)
+	gl.Color3f(1.0, 0.55, 0.1)
+	fillCircle(20.0+760.0*frac, 584.0, 9.0)
+	// coins
+	n := money / 25
+	if n > 48 {
+		n = 48
+	}
+	for i := 0; i < n; i++ {
+		cx := 28.0 + 15.0*i32.f32(i%24)
+		cy := 556.0 - 16.0*i32.f32(i/24)
+		gl.Color3f(0.6, 0.45, 0.05)
+		fillCircle(cx, cy, 7.0)
+		gl.Color3f(1.0, 0.84, 0.2)
+		fillCircle(cx, cy, 5.0)
+	}
+	// lives
+	for k := 0; k < 3; k++ {
+		drawHeart(715.0+30.0*i32.f32(k), 550.0, k < 3-missed)
+	}
+}
+
+func drawFeedback() {
+	global fbTimer, fbGood
+	if fbTimer > 0.0 {
+		if fbGood {
+			gl.Color4f(0.2, 1.0, 0.3, fbTimer*0.6)
+		} else {
+			gl.Color4f(1.0, 0.1, 0.1, fbTimer*0.6)
+		}
+		fillRect(0.0, 175.0, 232.0, 240.0)
+	}
+}
+
+func drawOverlay() {
+	global state
+	if state != 0 {
+		gl.Color4f(0.0, 0.0, 0.0, 0.6)
+		fillRect(0.0, 0.0, 800.0, 600.0)
+		if state == 1 {
+			gl.Color3f(0.6, 0.1, 0.1)
+		} else {
+			gl.Color3f(0.85, 0.65, 0.15)
+		}
+		fillRect(240.0, 240.0, 320.0, 120.0)
+		gl.Color3f(0.1, 0.06, 0.05)
+		fillRect(250.0, 250.0, 300.0, 100.0)
+		if state == 1 {
+			gl.Color3f(0.9, 0.2, 0.2)
+		} else {
+			gl.Color3f(1.0, 0.85, 0.2)
+		}
+		fillCircle(400.0, 300.0, 30.0)
+		gl.Color3f(0.1, 0.06, 0.05)
+		if state == 1 {
+			fillRect(385.0, 288.0, 8.0, 8.0)
+			fillRect(407.0, 288.0, 8.0, 8.0)
+			fillRect(386.0, 276.0, 28.0, 5.0)
+		} else {
+			fillRect(386.0, 304.0, 8.0, 8.0)
+			fillRect(406.0, 304.0, 8.0, 8.0)
+			fillRect(385.0, 288.0, 30.0, 5.0)
+		}
+	}
+}
+
+func pickColor() (c i32) {
+	global slotColor
+	start := i32.rand(0, 8)
+	c = i32.rand(0, 6)
+	for k := 0; k < 8; k++ {
+		j := (start + k) % 8
+		if slotColor[j] >= 0 {
+			c = slotColor[j]
+			break
+		}
+	}
+}
+
+func spawnCustomer() {
+	global custActive, custColor, custShirt, custPat, custMax, dayTime
+	free := -1
+	for i := 0; i < 3; i++ {
+		if custActive[i] == 0 && free < 0 {
+			free = i
+		}
+	}
+	if free >= 0 {
+		frac := dayTime / 100.0
+		custActive[free] = 1
+		custColor[free] = pickColor()
+		custShirt[free] = i32.rand(0, 4)
+		custMax[free] = 17.0 - 7.0*frac
+		custPat[free] = custMax[free]
+		string.PrintLine(string.Concatenation("A customer wants a ", string.Concatenation(colorName(custColor[free]), " guitar!")))
+	}
+}
+
+func resetGame() {
+	global px, held, slotColor, slotTimer, custActive, custColor, custShirt, custPat, custMax, money, missed, dayTime, spawnTimer, state, fbTimer, grabPressed
+	px = 120.0
+	held = -1
+	for i := 0; i < 8; i++ {
+		slotColor[i] = i32.rand(0, 6)
+		slotTimer[i] = 0.0
+	}
+	for j := 0; j < 3; j++ {
+		custActive[j] = 0
+		custColor[j] = 0
+		custShirt[j] = 0
+		custPat[j] = 1.0
+		custMax[j] = 1.0
+	}
+	money = 0
+	missed = 0
+	dayTime = 0.0
+	spawnTimer = 1.0
+	state = 0
+	fbTimer = 0.0
+	grabPressed = false
+	string.PrintLine("A new day begins at the guitar store. Money: $0")
+}
+
+func update(delta f32) {
+	global px, leftHeld, rightHeld, grabPressed, held, slotColor, slotTimer, custActive, custColor, custPat, custMax, money, missed, dayTime, spawnTimer, state, fbTimer, fbGood
+	if rightHeld {
+		px = px + 260.0*delta
+	}
+	if leftHeld {
+		px = px - 260.0*delta
+	}
+	if px < 30.0 {
+		px = 30.0
+	}
+	if px > 770.0 {
+		px = 770.0
+	}
+	if fbTimer > 0.0 {
+		fbTimer = fbTimer - delta
+	}
+	dayTime = dayTime + delta
+	frac := dayTime / 100.0
+
+	// restock the wall
+	for i := 0; i < 8; i++ {
+		if slotColor[i] < 0 {
+			slotTimer[i] = slotTimer[i] - delta
+			if slotTimer[i] <= 0.0 {
+				slotColor[i] = i32.rand(0, 6)
+			}
+		}
+	}
+
+	// customers arrive faster as the day goes on
+	spawnTimer = spawnTimer - delta
+	if spawnTimer <= 0.0 {
+		spawnCustomer()
+		spawnTimer = 6.5 - 4.0*frac + i32.f32(i32.rand(0, 3))
+	}
+
+	// customers lose patience
+	for c := 0; c < 3; c++ {
+		if custActive[c] == 1 {
+			custPat[c] = custPat[c] - delta
+			if custPat[c] <= 0.0 {
+				custActive[c] = 0
+				missed++
+				fbTimer = 0.5
+				fbGood = false
+				string.PrintLine(string.Concatenation("A customer got bored and left! Misses: ", i32.str(missed)))
+			}
+		}
+	}
+
+	// grab, swap or put back a guitar
+	if grabPressed {
+		grabPressed = false
+		var s i32 = -1
+		for k := 0; k < 8; k++ {
+			if f32.abs(px-(270.0+65.0*i32.f32(k))) < 32.0 {
+				s = k
+			}
+		}
+		if px > 235.0 && s >= 0 {
+			if held < 0 {
+				if slotColor[s] >= 0 {
+					held = slotColor[s]
+					slotColor[s] = -1
+					slotTimer[s] = 4.0
+				}
+			} else {
+				if slotColor[s] < 0 {
+					slotColor[s] = held
+					held = -1
+				} else {
+					tmp := slotColor[s]
+					slotColor[s] = held
+					held = tmp
+				}
+			}
+		}
+	}
+
+	// deliver at the counter
+	if held >= 0 && px < 215.0 {
+		var who i32 = -1
+		for m := 0; m < 3; m++ {
+			if custActive[m] == 1 && custColor[m] == held && who < 0 {
+				who = m
+			}
+		}
+		if who >= 0 {
+			bonus := f32.i32(50.0 * custPat[who] / custMax[who])
+			earned := 50 + bonus + f32.i32(30.0*frac)
+			money = money + earned
+			custActive[who] = 0
+			held = -1
+			fbTimer = 0.4
+			fbGood = true
+			string.PrintLine(string.Concatenation("Sold! +$", string.Concatenation(i32.str(earned), string.Concatenation("  Money: $", i32.str(money)))))
+		}
+	}
+
+	if missed >= 3 {
+		state = 1
+		string.PrintLine(string.Concatenation("GAME OVER - the store lost too many customers. Final money: $", i32.str(money)))
+		string.PrintLine("Press Enter to play again.")
+	} else if dayTime >= 100.0 {
+		state = 2
+		string.PrintLine(string.Concatenation("The day is over, you survived! Final money: $", i32.str(money)))
+		string.PrintLine("Press Enter to play again.")
+	}
+}
+
+func main() {
+	global restartPressed, state
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Guitar Store Rush")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	string.PrintLine("GUITAR STORE RUSH: left/right arrows (or A/D) to run, SPACE grabs, swaps or hangs back a guitar at the wall.")
+	string.PrintLine("Bring the color a customer asks for to the counter on the left before the patience bar runs out. Survive the day!")
+	resetGame()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.05 {
+			delta = 0.05
+		}
+		if restartPressed {
+			restartPressed = false
+			if state != 0 {
+				resetGame()
+			}
+		}
+		if state == 0 {
+			update(delta)
+		}
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.0, 0.0, 0.1, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		drawBackground()
+		drawWall(now)
+		drawCustomers(now)
+		drawPlayer(now)
+		drawFeedback()
+		drawHUD()
+		drawOverlay()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

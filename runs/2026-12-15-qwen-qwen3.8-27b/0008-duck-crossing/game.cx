@@ -1,0 +1,671 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var duckRow i32 = 14
+var duckCol i32 = 9
+var duckX f32 = 360.0
+var dirH i32 = 1
+var onLog bool = false
+var logIdx i32 = -1
+var duckOff f32 = 0.0
+var lives i32 = 5
+var score i32 = 0
+var mult f32 = 1.0
+var crossedRoad bool = false
+var crossedRiver bool = false
+var won bool = false
+var gameOver bool = false
+var vehX [8]f32
+var logX [8]f32
+var logL [4]f32
+var logDir [4]i32
+var logSpeed [4]f32
+var logP [4]f32
+var carL [4]f32
+var laneDir [4]i32
+var laneSpeed [4]f32
+var laneP [4]f32
+
+func f32mod(a f32, m f32) (result f32) {
+	result = a - i32.f32(f32.i32(a / m)) * m
+}
+
+func initAll() {
+	global vehX, logX, logL, logDir, logSpeed, logP, carL, laneDir, laneSpeed, laneP
+	vehX[0] = 80.0
+	vehX[1] = 450.0
+	vehX[2] = 150.0
+	vehX[3] = 510.0
+	vehX[4] = 40.0
+	vehX[5] = 450.0
+	vehX[6] = 220.0
+	vehX[7] = 600.0
+	logX[0] = 60.0
+	logX[1] = 380.0
+	logX[2] = 120.0
+	logX[3] = 430.0
+	logX[4] = 30.0
+	logX[5] = 350.0
+	logX[6] = 90.0
+	logX[7] = 390.0
+	logL[0] = 150.0
+	logL[1] = 120.0
+	logL[2] = 160.0
+	logL[3] = 130.0
+	logDir[0] = -1
+	logDir[1] = 1
+	logDir[2] = -1
+	logDir[3] = 1
+	logSpeed[0] = 80.0
+	logSpeed[1] = 60.0
+	logSpeed[2] = 110.0
+	logSpeed[3] = 70.0
+	logP[0] = 320.0
+	logP[1] = 310.0
+	logP[2] = 320.0
+	logP[3] = 300.0
+	carL[0] = 70.0
+	carL[1] = 120.0
+	carL[2] = 70.0
+	carL[3] = 120.0
+	laneDir[0] = -1
+	laneDir[1] = 1
+	laneDir[2] = -1
+	laneDir[3] = 1
+	laneSpeed[0] = 110.0
+	laneSpeed[1] = 95.0
+	laneSpeed[2] = 150.0
+	laneSpeed[3] = 120.0
+	laneP[0] = 370.0
+	laneP[1] = 360.0
+	laneP[2] = 410.0
+	laneP[3] = 380.0
+}
+
+func findLog(row i32, cx f32) (idx i32, found bool) {
+	global logX, logL
+	j := row - 5
+	L := logL[j]
+	idx = -1
+	found = false
+	xx := logX[j*2]
+	if cx >= xx - 6.0 && cx <= xx + L + 6.0 {
+		idx = j * 2
+		found = true
+	}
+	xx = logX[j*2 + 1]
+	if cx >= xx - 6.0 && cx <= xx + L + 6.0 {
+		idx = j*2 + 1
+		found = true
+	}
+}
+
+func duckDies() {
+	global duckRow, duckCol, duckX, dirH, onLog, logIdx, lives, score, crossedRoad, crossedRiver, gameOver
+	lives = lives - 1
+	onLog = false
+	logIdx = -1
+	if lives <= 0 {
+		gameOver = true
+		string.PrintLine("Splat! The last duck is down!")
+		string.PrintLine(string.Concatenation("Final score: ", i32.str(score)))
+		string.PrintLine("Press Enter to try again.")
+	} else {
+		duckRow = 14
+		duckCol = 9
+		duckX = 360.0
+		dirH = 1
+		crossedRoad = false
+		crossedRiver = false
+		string.PrintLine(string.Concatenation("Splat! Back to the start. Ducks left: ", i32.str(lives)))
+		string.PrintLine(string.Concatenation("Score: ", i32.str(score)))
+	}
+}
+
+func hopMove(dr i32, dc i32) {
+	global duckRow, duckCol, duckX, dirH, onLog, logIdx, duckOff, score, mult, crossedRoad, crossedRiver, won, logX, logL
+	nr := duckRow + dr
+	nc := duckCol + dc
+	if nr < 0 {
+		nr = 0
+	}
+	if nr > 14 {
+		nr = 14
+	}
+	if nc < 0 {
+		nc = 0
+	}
+	if nc > 19 {
+		nc = 19
+	}
+	moved := false
+	if nc != duckCol {
+		duckCol = nc
+		duckX = i32.f32(nc) * 40.0
+		dirH = dc
+		moved = true
+	}
+	if nr != duckRow {
+		duckRow = nr
+		moved = true
+	}
+	if moved {
+		if duckRow >= 5 && duckRow <= 8 {
+			cx := duckX + 20.0
+			li, found := findLog(duckRow, cx)
+			if found {
+				onLog = true
+				logIdx = li
+				L := logL[duckRow - 5]
+				duckOff = duckX - logX[logIdx]
+				if duckOff < 4.0 {
+					duckOff = 4.0
+				}
+				maxOff := L - 44.0
+				if duckOff > maxOff {
+					duckOff = maxOff
+				}
+			} else {
+				onLog = false
+				duckDies()
+			}
+		} else {
+			onLog = false
+			logIdx = -1
+		}
+		if !won {
+			if duckRow <= 9 && !crossedRoad {
+				crossedRoad = true
+				score = score + 50
+				mult = mult + 0.25
+				string.PrintLine(string.Concatenation("Road crossed! +50. Score: ", i32.str(score)))
+				string.PrintLine("The traffic is faster now!")
+			}
+			if duckRow <= 4 && !crossedRiver {
+				crossedRiver = true
+				score = score + 100
+				mult = mult + 0.25
+				string.PrintLine(string.Concatenation("River crossed! +100. Score: ", i32.str(score)))
+				string.PrintLine("The logs are drifting faster now!")
+			}
+			if duckRow == 0 && (duckCol == 3 || duckCol == 10 || duckCol == 17) {
+				won = true
+				score = score + 300
+				string.PrintLine(string.Concatenation("She made it to her nest! +300. Score: ", i32.str(score)))
+				string.PrintLine("Press Enter to play again.")
+			}
+		}
+	}
+}
+
+func restart() {
+	global lives, score, mult, won, gameOver, duckRow, duckCol, duckX, dirH, onLog, logIdx, duckOff, crossedRoad, crossedRiver
+	lives = 5
+	score = 0
+	mult = 1.0
+	won = false
+	gameOver = false
+	duckRow = 14
+	duckCol = 9
+	duckX = 360.0
+	dirH = 1
+	onLog = false
+	logIdx = -1
+	duckOff = 0.0
+	crossedRoad = false
+	crossedRiver = false
+	initAll()
+	string.PrintLine("New game: 5 ducks. Hop with the arrow keys!")
+}
+
+func update(delta f32) {
+	global duckRow, duckCol, duckX, duckOff, onLog, logIdx, mult, gameOver, vehX, logX, carL, laneDir, laneSpeed, laneP, logL, logDir, logSpeed, logP
+	if gameOver {
+		return
+	}
+	for r := 0; r < 4; r++ {
+		dir := laneDir[r]
+		sp := laneSpeed[r] * mult
+		for k := 0; k < 2; k++ {
+			xx := vehX[r*2 + k]
+			xx = xx + i32.f32(dir) * sp * delta
+			if dir > 0 {
+				if xx > 800.0 {
+					xx = xx - laneP[r]*2.0
+				}
+			} else {
+				if xx < -carL[r] {
+					xx = xx + laneP[r]*2.0
+				}
+			}
+			vehX[r*2 + k] = xx
+		}
+	}
+	for j := 0; j < 4; j++ {
+		dir := logDir[j]
+		sp := logSpeed[j] * mult
+		for k := 0; k < 2; k++ {
+			xx := logX[j*2 + k]
+			xx = xx + i32.f32(dir) * sp * delta
+			if dir > 0 {
+				if xx > 800.0 {
+					xx = xx - logP[j]*2.0
+				}
+			} else {
+				if xx < -logL[j] {
+					xx = xx + logP[j]*2.0
+				}
+			}
+			logX[j*2 + k] = xx
+		}
+	}
+	if onLog && duckRow >= 5 && duckRow <= 8 {
+		duckX = logX[logIdx] + duckOff
+		c := f32.i32(duckX / 40.0)
+		if c < 0 {
+			c = 0
+		}
+		if c > 19 {
+			c = 19
+		}
+		duckCol = c
+	}
+	if duckRow >= 5 && duckRow <= 8 && !onLog {
+		duckDies()
+	}
+	if duckRow >= 10 && duckRow <= 13 {
+		r := duckRow - 10
+		for k := 0; k < 2; k++ {
+			xx := vehX[r*2 + k]
+			if duckX + 28.0 > xx && duckX + 4.0 < xx + carL[r] {
+				duckDies()
+				break
+			}
+		}
+	}
+}
+
+func draw() {
+	global duckX, duckRow, dirH, vehX, logX, carL, logL, logDir, logSpeed, gameOver
+	t := f64.f32(glfw.GetTime())
+	gl.Color3f(0.3, 0.62, 0.28)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(0.0, 160.0)
+	gl.Vertex2f(800.0, 160.0)
+	gl.Vertex2f(800.0, 200.0)
+	gl.Vertex2f(0.0, 200.0)
+	gl.Vertex2f(0.0, 360.0)
+	gl.Vertex2f(800.0, 360.0)
+	gl.Vertex2f(800.0, 400.0)
+	gl.Vertex2f(0.0, 400.0)
+	gl.Vertex2f(0.0, 560.0)
+	gl.Vertex2f(800.0, 560.0)
+	gl.Vertex2f(800.0, 600.0)
+	gl.Vertex2f(0.0, 600.0)
+	gl.End()
+	gl.Color3f(0.22, 0.22, 0.26)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(0.0, 400.0)
+	gl.Vertex2f(800.0, 400.0)
+	gl.Vertex2f(800.0, 560.0)
+	gl.Vertex2f(0.0, 560.0)
+	gl.End()
+	gl.Color3f(0.85, 0.85, 0.85)
+	gl.Begin(gl.QUADS)
+	for r := 0; r < 4; r++ {
+		yy := i32.f32(r)*40.0 + 402.0
+		for x := 0; x < 800; x += 80 {
+			xx := i32.f32(x)
+			gl.Vertex2f(xx, yy)
+			gl.Vertex2f(xx + 30.0, yy)
+			gl.Vertex2f(xx + 30.0, yy + 5.0)
+			gl.Vertex2f(xx, yy + 5.0)
+		}
+	}
+	gl.End()
+	gl.Color3f(0.13, 0.38, 0.72)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(0.0, 200.0)
+	gl.Vertex2f(800.0, 200.0)
+	gl.Vertex2f(800.0, 360.0)
+	gl.Vertex2f(0.0, 360.0)
+	gl.End()
+	gl.Color3f(0.25, 0.52, 0.85)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(0.0, 0.0)
+	gl.Vertex2f(800.0, 0.0)
+	gl.Vertex2f(800.0, 160.0)
+	gl.Vertex2f(0.0, 160.0)
+	gl.End()
+	gl.Color4f(1.0, 1.0, 1.0, 0.15)
+	gl.Begin(gl.QUADS)
+	for j := 0; j < 4; j++ {
+		yy := i32.f32(j)*40.0 + 226.0
+		m := f32mod(t*logSpeed[j]*0.35 + i32.f32(j)*211.0, 880.0)
+		x1 := m - 40.0
+		if logDir[j] < 0 {
+			x1 = 840.0 - m
+		}
+		x2 := x1 + 440.0
+		if x2 > 840.0 {
+			x2 = x2 - 880.0
+		}
+		if x2 < -40.0 {
+			x2 = x2 + 880.0
+		}
+		gl.Vertex2f(x1, yy)
+		gl.Vertex2f(x1 + 40.0, yy)
+		gl.Vertex2f(x1 + 40.0, yy + 5.0)
+		gl.Vertex2f(x1, yy + 5.0)
+		gl.Vertex2f(x2, yy)
+		gl.Vertex2f(x2 + 40.0, yy)
+		gl.Vertex2f(x2 + 40.0, yy + 5.0)
+		gl.Vertex2f(x2, yy + 5.0)
+	}
+	gl.End()
+	gl.Color4f(1.0, 1.0, 1.0, 0.12)
+	gl.Begin(gl.QUADS)
+	for r := 0; r < 4; r++ {
+		yy := i32.f32(r)*40.0 + 12.0
+		m := f32mod(t*7.0 + i32.f32(r)*233.0, 880.0)
+		x1 := 840.0 - m
+		x2 := x1 - 440.0
+		if x2 < -40.0 {
+			x2 = x2 + 880.0
+		}
+		gl.Vertex2f(x1, yy)
+		gl.Vertex2f(x1 + 40.0, yy)
+		gl.Vertex2f(x1 + 40.0, yy + 5.0)
+		gl.Vertex2f(x1, yy + 5.0)
+		gl.Vertex2f(x2, yy)
+		gl.Vertex2f(x2 + 40.0, yy)
+		gl.Vertex2f(x2 + 40.0, yy + 5.0)
+		gl.Vertex2f(x2, yy + 5.0)
+	}
+	gl.End()
+	for n := 0; n < 3; n++ {
+		cxn := 0.0
+		if n == 0 {
+			cxn = 140.0
+		} else if n == 1 {
+			cxn = 420.0
+		} else {
+			cxn = 700.0
+		}
+		gl.Color3f(0.55, 0.44, 0.28)
+		gl.Begin(gl.POLYGON)
+		for a := 0; a < 12; a++ {
+			ang := i32.f32(a) * 0.52359879
+			gl.Vertex2f(cxn + f32.cos(ang)*18.0, 20.0 + f32.sin(ang)*12.0)
+		}
+		gl.End()
+		gl.Color3f(0.35, 0.26, 0.14)
+		gl.Begin(gl.POLYGON)
+		for a := 0; a < 12; a++ {
+			ang := i32.f32(a) * 0.52359879
+			gl.Vertex2f(cxn + f32.cos(ang)*11.0, 20.0 + f32.sin(ang)*7.0)
+		}
+		gl.End()
+		gl.Color3f(0.7, 0.78, 0.88)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(cxn - 7.0, 17.0)
+		gl.Vertex2f(cxn - 2.0, 17.0)
+		gl.Vertex2f(cxn - 2.0, 22.0)
+		gl.Vertex2f(cxn - 7.0, 22.0)
+		gl.Vertex2f(cxn + 1.0, 19.0)
+		gl.Vertex2f(cxn + 6.0, 19.0)
+		gl.Vertex2f(cxn + 6.0, 24.0)
+		gl.Vertex2f(cxn + 1.0, 24.0)
+		gl.End()
+	}
+	gl.Color3f(1.0, 0.85, 0.25)
+	gl.Begin(gl.QUADS)
+	for yr := 0; yr < 3; yr++ {
+		yy := 572.0 - i32.f32(yr)*200.0
+		off := i32.f32(yr)*37.0
+		for x := 20; x < 800; x += 140 {
+			xx := i32.f32(x) + off
+			gl.Vertex2f(xx, yy)
+			gl.Vertex2f(xx + 8.0, yy)
+			gl.Vertex2f(xx + 8.0, yy + 8.0)
+			gl.Vertex2f(xx, yy + 8.0)
+		}
+	}
+	gl.End()
+	gl.Color3f(1.0, 0.85, 0.45)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(330.0, 574.0)
+	gl.Vertex2f(340.0, 574.0)
+	gl.Vertex2f(340.0, 582.0)
+	gl.Vertex2f(330.0, 582.0)
+	gl.Vertex2f(450.0, 574.0)
+	gl.Vertex2f(460.0, 574.0)
+	gl.Vertex2f(460.0, 582.0)
+	gl.Vertex2f(450.0, 582.0)
+	gl.End()
+	for r := 0; r < 4; r++ {
+		yy := i32.f32(r)*40.0 + 400.0
+		for k := 0; k < 2; k++ {
+			xx := vehX[r*2 + k]
+			L := carL[r]
+			if r == 0 {
+				gl.Color3f(0.85, 0.3, 0.25)
+			}
+			if r == 1 {
+				gl.Color3f(0.5, 0.6, 0.7)
+			}
+			if r == 2 {
+				gl.Color3f(1.0, 0.55, 0.15)
+			}
+			if r == 3 {
+				gl.Color3f(0.3, 0.62, 0.55)
+			}
+			if r == 1 || r == 3 {
+				gl.Begin(gl.QUADS)
+				gl.Vertex2f(xx, yy + 6.0)
+				gl.Vertex2f(xx + L - 32.0, yy + 6.0)
+				gl.Vertex2f(xx + L - 32.0, yy + 36.0)
+				gl.Vertex2f(xx, yy + 36.0)
+				gl.End()
+				gl.Color3f(0.95, 0.6, 0.2)
+				gl.Begin(gl.QUADS)
+				gl.Vertex2f(xx + L - 32.0, yy + 14.0)
+				gl.Vertex2f(xx + L, yy + 14.0)
+				gl.Vertex2f(xx + L, yy + 36.0)
+				gl.Vertex2f(xx + L - 32.0, yy + 36.0)
+				gl.End()
+			} else {
+				gl.Begin(gl.QUADS)
+				gl.Vertex2f(xx, yy + 8.0)
+				gl.Vertex2f(xx + L, yy + 8.0)
+				gl.Vertex2f(xx + L, yy + 36.0)
+				gl.Vertex2f(xx, yy + 36.0)
+				gl.End()
+			}
+			gl.Color3f(0.72, 0.86, 0.96)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(xx + 10.0, yy + 10.0)
+			gl.Vertex2f(xx + L - 16.0, yy + 10.0)
+			gl.Vertex2f(xx + L - 16.0, yy + 20.0)
+			gl.Vertex2f(xx + 10.0, yy + 20.0)
+			gl.End()
+			gl.Color3f(0.07, 0.07, 0.07)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(xx + 10.0, yy + 34.0)
+			gl.Vertex2f(xx + 24.0, yy + 34.0)
+			gl.Vertex2f(xx + 24.0, yy + 40.0)
+			gl.Vertex2f(xx + 10.0, yy + 40.0)
+			gl.Vertex2f(xx + L - 24.0, yy + 34.0)
+			gl.Vertex2f(xx + L - 10.0, yy + 34.0)
+			gl.Vertex2f(xx + L - 10.0, yy + 40.0)
+			gl.Vertex2f(xx + L - 24.0, yy + 40.0)
+			gl.End()
+		}
+	}
+	for j := 0; j < 4; j++ {
+		yy := i32.f32(j)*40.0 + 200.0
+		for k := 0; k < 2; k++ {
+			xx := logX[j*2 + k]
+			L := logL[j]
+			gl.Color3f(0.44, 0.29, 0.14)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(xx, yy + 6.0)
+			gl.Vertex2f(xx + L, yy + 6.0)
+			gl.Vertex2f(xx + L, yy + 34.0)
+			gl.Vertex2f(xx, yy + 34.0)
+			gl.End()
+			gl.Color3f(0.56, 0.38, 0.19)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(xx + 3.0, yy + 6.0)
+			gl.Vertex2f(xx + L - 3.0, yy + 6.0)
+			gl.Vertex2f(xx + L - 3.0, yy + 15.0)
+			gl.Vertex2f(xx + 3.0, yy + 15.0)
+			gl.End()
+			gl.Color3f(0.72, 0.55, 0.32)
+			gl.Begin(gl.QUADS)
+			gl.Vertex2f(xx + 1.0, yy + 8.0)
+			gl.Vertex2f(xx + 7.0, yy + 8.0)
+			gl.Vertex2f(xx + 7.0, yy + 32.0)
+			gl.Vertex2f(xx + 1.0, yy + 32.0)
+			gl.Vertex2f(xx + L - 7.0, yy + 8.0)
+			gl.Vertex2f(xx + L - 1.0, yy + 8.0)
+			gl.Vertex2f(xx + L - 1.0, yy + 32.0)
+			gl.Vertex2f(xx + L - 7.0, yy + 32.0)
+			gl.End()
+		}
+	}
+	cx := duckX + 20.0
+	cy := i32.f32(duckRow)*40.0 + 26.0
+	gl.Color3f(1.0, 0.8, 0.25)
+	gl.Begin(gl.POLYGON)
+	for a := 0; a < 12; a++ {
+		ang := i32.f32(a) * 0.52359879
+		gl.Vertex2f(cx + f32.cos(ang)*15.0, cy + f32.sin(ang)*11.0)
+	}
+	gl.End()
+	gl.Color3f(0.95, 0.63, 0.15)
+	gl.Begin(gl.POLYGON)
+	for a := 0; a < 8; a++ {
+		ang := i32.f32(a) * 0.78539816
+		gl.Vertex2f(cx - 3.0 + f32.cos(ang)*9.0, cy + 2.0 + f32.sin(ang)*6.0)
+	}
+	gl.End()
+	if dirH > 0 {
+		gl.Color3f(1.0, 0.45, 0.1)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(cx + 12.0, cy - 4.0)
+		gl.Vertex2f(cx + 23.0, cy - 7.0)
+		gl.Vertex2f(cx + 23.0, cy + 1.0)
+		gl.Vertex2f(cx + 12.0, cy + 3.0)
+		gl.End()
+		gl.Color3f(0.1, 0.1, 0.1)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(cx + 5.0, cy - 7.0)
+		gl.Vertex2f(cx + 9.0, cy - 7.0)
+		gl.Vertex2f(cx + 9.0, cy - 3.0)
+		gl.Vertex2f(cx + 5.0, cy - 3.0)
+		gl.End()
+	} else {
+		gl.Color3f(1.0, 0.45, 0.1)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(cx - 12.0, cy - 4.0)
+		gl.Vertex2f(cx - 23.0, cy - 7.0)
+		gl.Vertex2f(cx - 23.0, cy + 1.0)
+		gl.Vertex2f(cx - 12.0, cy + 3.0)
+		gl.End()
+		gl.Color3f(0.1, 0.1, 0.1)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(cx - 9.0, cy - 7.0)
+		gl.Vertex2f(cx - 5.0, cy - 7.0)
+		gl.Vertex2f(cx - 5.0, cy - 3.0)
+		gl.Vertex2f(cx - 9.0, cy - 3.0)
+		gl.End()
+	}
+	if gameOver {
+		gl.Color4f(0.0, 0.0, 0.0, 0.45)
+		gl.Begin(gl.QUADS)
+		gl.Vertex2f(0.0, 0.0)
+		gl.Vertex2f(800.0, 0.0)
+		gl.Vertex2f(800.0, 600.0)
+		gl.Vertex2f(0.0, 600.0)
+		gl.End()
+	}
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global won, gameOver
+	if won || gameOver {
+		if key == 257 && action == 1 {
+			restart()
+		}
+	} else {
+		if action == 1 {
+			if key == 265 {
+				hopMove(-1, 0)
+			}
+			if key == 264 {
+				hopMove(1, 0)
+			}
+			if key == 263 {
+				hopMove(0, -1)
+			}
+			if key == 262 {
+				hopMove(0, 1)
+			}
+		}
+	}
+}
+
+func main() {
+	global duckRow, duckCol, duckX, dirH, onLog, logIdx, duckOff, lives, score, mult, crossedRoad, crossedRiver, won, gameOver
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Duck Crossing")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	duckRow = 14
+	duckCol = 9
+	duckX = 360.0
+	dirH = 1
+	onLog = false
+	logIdx = -1
+	duckOff = 0.0
+	lives = 5
+	score = 0
+	mult = 1.0
+	crossedRoad = false
+	crossedRiver = false
+	won = false
+	gameOver = false
+	initAll()
+	string.PrintLine("Duck Crossing: hop with the arrow keys, one hop per press.")
+	string.PrintLine("Cross the road, ride the logs across the river, reach a nest in the pond.")
+	string.PrintLine("5 ducks. Getting hit sends you back to start, and each crossing makes the traffic faster.")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.1 {
+			delta = 0.1
+		}
+		update(delta)
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.1, 0.2, 0.3, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		draw()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

@@ -1,0 +1,32 @@
+{
+  "prompt": "0007-firefly-garden",
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Firefly Jar: move the mouse to steer the glass jar. Click a firefly while it glows. Catch 20 before the moon sets.\nFireflies caught: 1 of 20",
+    "colors": 256
+  },
+  "wall_seconds": 89.696419234,
+  "rounds": 4,
+  "tool_calls": 6,
+  "tokens_in": 75701,
+  "tokens_out": 22194,
+  "tokens_cache_read": 4524,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.01871234,
+  "agent_exit": 0,
+  "agent_report": "The game is written to `/spiffs/game.cx` and passes the check.\n\nMove the mouse to steer the glass jar. Click a firefly while it is glowing to catch it; each catch brightens the jar and prints a progress line. Catch 20 before the moon sets (about 100 seconds) to win, and the bars at the bottom show your progress and the time left.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "prompt": "0006-asteroid-miner",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "openrouter",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "fail",
+    "detail": "game.cx is missing"
+  },
+  "test": {
+    "status": "not-run",
+    "detail": "no game.cx"
+  },
+  "wall_seconds": 300.220859456,
+  "rounds": 1,
+  "tool_calls": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0,
+  "agent_exit": 1,
+  "agent_report": "Sorry, I encountered an error.",
+  "files": {
+    "trace": "trace.tape.gz"
+  }
+}

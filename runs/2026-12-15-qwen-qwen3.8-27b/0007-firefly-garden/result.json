@@ -1,0 +1,32 @@
+{
+  "prompt": "0007-firefly-garden",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "openrouter",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Night Garden: steer the jar with the mouse, click when a firefly glows to catch it. Catch twenty before the moon sets!\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: click while a firefly glows\nCatch: 0 / 20  |  moon sets in 119s  |  move: mouse, catch: c\n[18951 more bytes not shown]",
+    "colors": 256
+  },
+  "wall_seconds": 161.346543922,
+  "rounds": 3,
+  "tool_calls": 2,
+  "tokens_in": 17865,
+  "tokens_out": 27553,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.04195477499999999,
+  "agent_exit": 0,
+  "agent_report": "The check passed. The game is complete in /spiffs/game.cx.\n\n**How to play:** A glass jar follows your mouse over a twinkling night garden, and sixteen fireflies blink on and off above the flowers — steer the jar on top of a firefly and click while it is lit to catch it (a miss while it is dark drops it). Every catch makes the jar's glow brighter, with the caught fireflies visible swirling inside; catch all twenty before the moon drifts down to the ground in 120 seconds to win, and if the moon sets first the night is over. Press Enter after winning or losing to play again, and the line under the canvas shows your catch count, the time left, and the controls.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

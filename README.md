@@ -49,18 +49,67 @@ The page keeps four parts apart.
 - The interpreter is `cx.wasm`, skycoin-cx built for js/wasm with the `cxfx`
   tag, so `sys/gl` and `sys/glfw` draw with WebGL2. The loader keeps it in the
   browser's Cache Storage under its sha256, so it downloads once.
-- The loader, `web/loader.js`, checks and mounts packages and starts games
-  with [bottle](https://github.com/0magnet/bottle).
+- The loader, `web/loader.js`, installs packages and starts their programs
+  with [bottle](https://github.com/0magnet/bottle). It knows nothing about
+  the bench.
 - The launcher, `web/index.html` and `web/launcher.js`, shows the games.
-- The games are cartridges. The games of one bench day are one `tar.gz`
-  package. The loader checks its sha256, keeps the inflated tar in the
-  store and mounts it read-only at `/games/<day>` with bottle's
-  `proc.storeTreeMount`, the tree mount the desk uses for its packages.
+- The games are cartridges: packages in the format below. The games of one
+  bench day are one package, `gamebench-<day>`.
 
-`games.json` is the manifest. It names the interpreter with its url, size and
-sha256, and each day package with its archive, size, sha256 and the tree
-entries the mount needs. Each game in it has its name, model, size, sha256
-and url.
+The bench data of each game, its model, prompt, build and test status,
+tokens and cost, is in its `result.json`. The gallery collects it in
+`bench.json`, which only the launcher reads.
+
+## Package format
+
+A CX game is installed as a package of the desk's package format, the one
+websh installs (`packageManifest` in websh `shell/package.go`). The same
+format serves the bench, a games repository and any page that installs
+games.
+
+The package index, `games.json`, names the interpreter and lists package
+manifests:
+
+```json
+{
+ "interpreter": {
+  "url": "cx.wasm",
+  "sha256": "<sha256 of cx.wasm>",
+  "size": 30688396,
+  "args": ["--enable=graphics,clock,random"]
+ },
+ "packages": [
+  {
+   "name": "gamebench-2026-12-15",
+   "version": "2026-12-15",
+   "archive": "packages/gamebench-2026-12-15.tar.gz",
+   "sha256": "<sha256 of the archive>",
+   "size": 16256,
+   "programs": {
+    "reference-0005-neon-snake": "usr/lib/gamebench-2026-12-15/reference/0005-neon-snake/game.cx"
+   },
+   "files": ["usr/lib/gamebench-2026-12-15/reference/0005-neon-snake/game.cx"]
+  }
+ ]
+}
+```
+
+- `interpreter` is skycoin-cx built for js/wasm with the `cxfx` tag. A
+  program runs as `cx <args...> <program path>`, with its folder as the
+  working folder. URLs are relative to the index.
+- Each entry of `packages` is a desk package manifest. `name` has no
+  slash or space. `archive` is a `tar.gz` and `sha256` and `size` are those
+  of the archive. `programs` maps a command name to the path of its `.cx`
+  file in the archive. `files` lists every file in the archive.
+- The archive holds its tree under `usr/lib/<name>/`, as a Linux package
+  does. Folders above the tree are allowed and skipped. A file of a game,
+  such as an image, goes in the tree beside its `.cx`.
+
+To install a package, the loader downloads the archive, checks its sha256,
+keeps the inflated tar in bottle's store, reads the tar headers for the
+offset and size of each member under `usr/lib/<name>/` (as websh does), and
+mounts the tree read-only at `/usr/lib/<name>` with `proc.storeTreeMount`.
+A program then runs from `/<path in the archive>`.
 
 ## Run the bench for one model
 

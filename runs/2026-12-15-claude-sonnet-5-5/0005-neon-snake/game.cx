@@ -1,0 +1,301 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var snakeX [1300]i32
+var snakeY [1300]i32
+var trail [1200]f32
+var length i32 = 4
+var dirX i32 = 1
+var dirY i32 = 0
+var nextDX i32 = 1
+var nextDY i32 = 0
+var orbX i32 = 10
+var orbY i32 = 10
+var score i32 = 0
+var best i32 = 0
+var alive bool = true
+var wantRestart bool = false
+var stepTime f32 = 0.14
+var accum f32 = 0.0
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global dirX, dirY, nextDX, nextDY, wantRestart
+	if action != 0 {
+		if key == 262 && dirX != -1 {
+			nextDX = 1
+			nextDY = 0
+		}
+		if key == 263 && dirX != 1 {
+			nextDX = -1
+			nextDY = 0
+		}
+		if key == 265 && dirY != -1 {
+			nextDX = 0
+			nextDY = 1
+		}
+		if key == 264 && dirY != 1 {
+			nextDX = 0
+			nextDY = -1
+		}
+		if key == 257 && action == 1 {
+			wantRestart = true
+		}
+	}
+}
+
+func placeOrb() {
+	global orbX, orbY, snakeX, snakeY, length
+	var ok bool = false
+	for bool.not(ok) {
+		x := i32.rand(0, 40)
+		y := i32.rand(0, 30)
+		ok = true
+		for i := 0; i < length; i++ {
+			if snakeX[i] == x && snakeY[i] == y {
+				ok = false
+			}
+		}
+		if ok {
+			orbX = x
+			orbY = y
+		}
+	}
+}
+
+func resetGame() {
+	global snakeX, snakeY, length, dirX, dirY, nextDX, nextDY, score, alive, stepTime, accum, trail
+	length = 4
+	for i := 0; i < 4; i++ {
+		snakeX[i] = 20 - i
+		snakeY[i] = 15
+	}
+	dirX = 1
+	dirY = 0
+	nextDX = 1
+	nextDY = 0
+	score = 0
+	alive = true
+	stepTime = 0.14
+	accum = 0.0
+	for i := 0; i < 1200; i++ {
+		trail[i] = 0.0
+	}
+	placeOrb()
+}
+
+func step() {
+	global snakeX, snakeY, length, dirX, dirY, nextDX, nextDY, score, best, alive, stepTime, orbX, orbY
+	dirX = nextDX
+	dirY = nextDY
+	nx := snakeX[0] + dirX
+	ny := snakeY[0] + dirY
+	hit := false
+	if nx < 0 || nx >= 40 || ny < 0 || ny >= 30 {
+		hit = true
+	}
+	eat := nx == orbX && ny == orbY
+	limit := length - 1
+	if eat {
+		limit = length
+	}
+	if bool.not(hit) {
+		for i := 0; i < limit; i++ {
+			if snakeX[i] == nx && snakeY[i] == ny {
+				hit = true
+			}
+		}
+	}
+	if hit {
+		alive = false
+		if score > best {
+			best = score
+		}
+		string.PrintLine(string.Concatenation("Game over! Score: ", i32.str(score)))
+		string.PrintLine(string.Concatenation("Best: ", i32.str(best)))
+		string.PrintLine("Press enter to play again.")
+	} else {
+		newLen := length
+		if eat {
+			newLen = length + 1
+		}
+		for i := newLen - 1; i > 0; i-- {
+			snakeX[i] = snakeX[i - 1]
+			snakeY[i] = snakeY[i - 1]
+		}
+		snakeX[0] = nx
+		snakeY[0] = ny
+		length = newLen
+		if eat {
+			score = score + 1
+			placeOrb()
+			stepTime = 0.14 - 0.005*i32.f32(score)
+			if stepTime < 0.05 {
+				stepTime = 0.05
+			}
+			string.PrintLine(string.Concatenation("Score: ", i32.str(score)))
+		}
+	}
+}
+
+func quad(cx f32, cy f32, half f32, r f32, g f32, b f32, a f32) {
+	gl.Color4f(r, g, b, a)
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(cx-half, cy-half)
+	gl.Vertex2f(cx+half, cy-half)
+	gl.Vertex2f(cx+half, cy+half)
+	gl.Vertex2f(cx-half, cy+half)
+	gl.End()
+}
+
+func disc(cx f32, cy f32, rad f32, r f32, g f32, b f32, a f32) {
+	gl.Color4f(r, g, b, a)
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for i := 0; i <= 24; i++ {
+		ang := 6.2831853 * i32.f32(i) / 24.0
+		gl.Vertex2f(cx+rad*f32.cos(ang), cy+rad*f32.sin(ang))
+	}
+	gl.End()
+}
+
+func updateTrail(delta f32) {
+	global trail, snakeX, snakeY, length
+	for i := 0; i < 1200; i++ {
+		v := trail[i] - delta*0.9
+		if v < 0.0 {
+			v = 0.0
+		}
+		trail[i] = v
+	}
+	for i := 0; i < length; i++ {
+		trail[snakeY[i]*40+snakeX[i]] = 1.0
+	}
+}
+
+func drawScene(t f32) {
+	global snakeX, snakeY, length, orbX, orbY, trail, alive, score
+	// grid
+	gl.Color4f(0.08, 0.16, 0.3, 0.6)
+	gl.Begin(gl.LINES)
+	for i := 0; i <= 40; i++ {
+		gl.Vertex2f(i32.f32(i)*20.0, 0.0)
+		gl.Vertex2f(i32.f32(i)*20.0, 600.0)
+	}
+	for j := 0; j <= 30; j++ {
+		gl.Vertex2f(0.0, i32.f32(j)*20.0)
+		gl.Vertex2f(800.0, i32.f32(j)*20.0)
+	}
+	gl.End()
+
+	// fading light trail
+	for j := 0; j < 30; j++ {
+		for i := 0; i < 40; i++ {
+			v := trail[j*40+i]
+			if v > 0.01 {
+				x := i32.f32(i)*20.0 + 10.0
+				y := i32.f32(j)*20.0 + 10.0
+				quad(x, y, 10.0, 0.1, 0.5, 1.0, v*0.18)
+				quad(x, y, 6.0, 0.3, 0.7, 1.0, v*v*0.3)
+			}
+		}
+	}
+
+	// pulsing orb
+	pulse := 0.5 + 0.5*f32.sin(t*6.0)
+	ox := i32.f32(orbX)*20.0 + 10.0
+	oy := i32.f32(orbY)*20.0 + 10.0
+	disc(ox, oy, 16.0+4.0*pulse, 1.0, 0.2, 0.5, 0.10)
+	disc(ox, oy, 12.0+3.0*pulse, 1.0, 0.3, 0.5, 0.22)
+	disc(ox, oy, 7.0+2.0*pulse, 1.0, 0.5, 0.7, 0.9)
+	disc(ox, oy, 3.0, 1.0, 1.0, 1.0, 1.0)
+
+	// snake, drawn tail to head
+	dim := 1.0
+	if bool.not(alive) {
+		dim = 0.45
+	}
+	for i := length - 1; i >= 0; i-- {
+		f := i32.f32(i) / i32.f32(length)
+		r := (0.3 + 0.5*f) * dim
+		g := (1.0 - 0.8*f) * dim
+		b := 1.0 * dim
+		x := i32.f32(snakeX[i])*20.0 + 10.0
+		y := i32.f32(snakeY[i])*20.0 + 10.0
+		quad(x, y, 15.0, r, g, b, 0.10)
+		quad(x, y, 12.0, r, g, b, 0.18)
+		quad(x, y, 8.5, r, g, b, 1.0)
+		quad(x, y, 4.0, 0.9, 1.0, 1.0, 0.6*dim)
+	}
+	hx := i32.f32(snakeX[0])*20.0 + 10.0
+	hy := i32.f32(snakeY[0])*20.0 + 10.0
+	disc(hx, hy, 9.0, 0.7*dim, 1.0*dim, 1.0*dim, 1.0)
+	disc(hx-3.0, hy+3.0, 2.0, 0.0, 0.0, 0.1, 1.0)
+	disc(hx+3.0, hy+3.0, 2.0, 0.0, 0.0, 0.1, 1.0)
+
+	// score pips along the bottom edge
+	n := score
+	if n > 40 {
+		n = 40
+	}
+	for i := 0; i < n; i++ {
+		quad(i32.f32(i)*20.0+10.0, 3.0, 2.0, 1.0, 0.4, 0.7, 0.9)
+	}
+
+	// game over flash
+	if bool.not(alive) {
+		flash := 0.15 + 0.1*f32.sin(t*8.0)
+		quad(400.0, 300.0, 500.0, 1.0, 0.0, 0.2, flash)
+	}
+}
+
+func main() {
+	global accum, stepTime, alive, wantRestart
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Neon Snake")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	string.PrintLine("NEON SNAKE: arrow keys steer, eat the glowing orbs, enter restarts after a crash.")
+	resetGame()
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.1 {
+			delta = 0.1
+		}
+		if wantRestart {
+			wantRestart = false
+			if bool.not(alive) {
+				resetGame()
+				string.PrintLine("New run! Go.")
+			}
+		}
+		if alive {
+			accum = accum + delta
+			for accum >= stepTime && alive {
+				accum = accum - stepTime
+				step()
+			}
+		}
+		updateTrail(delta)
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.01, 0.01, 0.04, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		drawScene(now)
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

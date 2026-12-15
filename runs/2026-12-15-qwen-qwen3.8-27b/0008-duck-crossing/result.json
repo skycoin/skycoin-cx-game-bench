@@ -1,0 +1,32 @@
+{
+  "prompt": "0008-duck-crossing",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "openrouter",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Duck Crossing: hop with the arrow keys, one hop per press.\nCross the road, ride the logs across the river, reach a nest in the pond.\n5 ducks. Getting hit sends you back to start, and each crossing makes the traffic faster.\nSplat! Back to the start. Ducks left: 4\nScore: 0\nSplat! Back to the start. Ducks left: 3\nScore: 0",
+    "colors": 256
+  },
+  "wall_seconds": 472.234847713,
+  "rounds": 8,
+  "tool_calls": 7,
+  "tokens_in": 107651,
+  "tokens_out": 99673,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.153277285,
+  "agent_exit": 0,
+  "agent_report": "The check passes with the fix in place. The game is complete:\n\n**What I built** (`/spiffs/game.cx`, single file, compiles cleanly):\n- A 20-column by 15-row grid: a grassy bottom bank, a 4-lane road with cars and trucks in different colors, lane widths and speeds, a 4-lane river with drifting logs, and a top pond with lily pads and three visible nests.\n- The mother duck hops one cell per arrow-key press, drawn as a yellow body with orange beak and eye that faces the last direction hopped.\n- In the road, collision with a car or truck splats the duck: back to the start, one of five ducks lost. In the river, the duck must land on a log and rides it (clamped to stay on the log); hopping off onto open water, or being at a water row with no log, also counts as a hit.\n- Scoring: +50 for crossing the road, +100 for crossing the river, +300 for reaching a nest — and every completed crossing raises a speed multiplier, so the traffic and the logs run faster each time.\n- Status and score are printed with `string.PrintLine` under the canvas; Enter restarts after winning or losing. The main loop polls events and swaps buffers every frame, with delta-time movement.\n\n**How to play:** Press the arrow keys to hop the duck one step at a time up from the bottom bank — time your hops through the four lanes of traffic, then hop onto a floating log in the river and ride it across without touching the water, finally hop to one of the three nests in the pond to win; each hit costs you a duck and drops you back at the start, and every road or river you successfully cross makes the traffic and logs faster.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}

@@ -32,6 +32,7 @@ func testRun(args []string) error {
 	site := flags.String("site", "_site", "the site gamebench site wrote, which must hold the run")
 	browser := flags.String("browser", "brave", "Brave or Chrome binary, run headless")
 	only := flags.String("games", "", "comma separated game folders to test, default all")
+	galleryURL := flags.String("url", "", "test a gallery served here, such as the published one, instead of -site")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -43,23 +44,28 @@ func testRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	base, stopServer, err := siteServe(*site)
-	if err != nil {
-		return err
+	base := strings.TrimSuffix(*galleryURL, "/")
+	if base == "" {
+		served, stopServer, err := siteServe(*site)
+		if err != nil {
+			return err
+		}
+		defer stopServer()
+		base = served
 	}
-	defer stopServer()
 	b, err := browserStart(*browser)
 	if err != nil {
 		return err
 	}
 	defer b.browserStop()
 	fmt.Println("browser", b.version)
-	passed := 0
+	passed, tested := 0, 0
 	for _, dir := range dirs {
 		name := filepath.Base(dir)
 		if *only != "" && !strings.Contains(","+*only+",", ","+name+",") {
 			continue
 		}
+		tested++
 		r, err := resultRead(dir)
 		if err != nil {
 			return fmt.Errorf("%s: run gamebench build first: %w", dir, err)
@@ -84,7 +90,7 @@ func testRun(args []string) error {
 			return err
 		}
 	}
-	fmt.Printf("%d of %d games pass\n", passed, len(dirs))
+	fmt.Printf("%d of %d games pass\n", passed, tested)
 	return nil
 }
 

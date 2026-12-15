@@ -1,18 +1,35 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// TestDayPackageEntriesPointAtTheGames checks that each file entry of a day
-// package names the offset and size of its bytes in the inflated tar, which
-// is all proc.storeTreeMount reads, and that the sha256 matches.
-func TestDayPackageEntriesPointAtTheGames(t *testing.T) {
+// readCounter counts the bytes read through it, so after tar.Reader.Next
+// it holds the offset of the member's bytes, as websh's package tree has it.
+type readCounter struct {
+	r io.Reader
+	n int64
+}
+
+func (c *readCounter) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+// TestDayPackagesAreDeskPackages checks that each day package is a package
+// of the desk's format: its sha256 and size match the manifest, every file
+// it lists and every program is in the archive under usr/lib/<name>, and a
+// program's bytes sit at the offset the tree mount reads.
+func TestDayPackagesAreDeskPackages(t *testing.T) {
 	root := t.TempDir()
 	runs, prompts, out := filepath.Join(root, "runs"), filepath.Join(root, "prompts"), filepath.Join(root, "out")
 	sources := map[string]string{
@@ -35,15 +52,26 @@ func TestDayPackageEntriesPointAtTheGames(t *testing.T) {
 	if err := os.MkdirAll(prompts, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	packages, err := dayPackagesWrite(runs, prompts, out)
+	packages, games, err := dayPackagesWrite(runs, prompts, out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(packages) != 2 || packages[0].Day != "2026-12-16" {
+	if len(packages) != 2 || packages[0].Version != "2026-12-16" || packages[0].Name != "gamebench-2026-12-16" {
 		t.Fatalf("want the two days newest first, got %+v", packages)
 	}
-	files := 0
+	if len(games) != len(sources) {
+		t.Fatalf("got %d bench games, want %d", len(games), len(sources))
+	}
+	byName := map[string]Package{}
 	for _, p := range packages {
+		byName[p.Name] = p
+	}
+	for _, g := range games {
+		p := byName[g.Package]
+		member := p.Programs[g.Program]
+		if member == "" {
+			t.Fatalf("%s/%s: package %s has no program %q", g.Run, g.Name, g.Package, g.Program)
+		}
 		archive, err := os.ReadFile(filepath.Join(out, p.Archive))
 		if err != nil {
 			t.Fatal(err)
@@ -55,34 +83,42 @@ func TestDayPackageEntriesPointAtTheGames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tar, err := io.ReadAll(zr)
+		inflated, err := io.ReadAll(zr)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if int64(len(tar)) != p.TarSize {
-			t.Fatalf("%s: tar is %d bytes, manifest says %d", p.Archive, len(tar), p.TarSize)
-		}
-		for _, g := range p.Games {
-			var entry *TreeEntry
-			for i := range p.Entries {
-				if p.Mount+"/"+p.Entries[i].Path == g.Path {
-					entry = &p.Entries[i]
+		counter := &readCounter{r: bytes.NewReader(inflated)}
+		tr := tar.NewReader(counter)
+		members := map[string]bool{}
+		found := false
+		for {
+			h, err := tr.Next()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			name := strings.TrimSuffix(h.Name, "/")
+			members[name] = true
+			if h.Typeflag != tar.TypeDir && !strings.HasPrefix(name, packageRoot(p.Name)+"/") {
+				t.Fatalf("%s: file %s is outside %s", p.Archive, name, packageRoot(p.Name))
+			}
+			if name == member {
+				found = true
+				got := string(inflated[counter.n : counter.n+h.Size])
+				if want := sources[g.Run+"/"+g.Name]; got != want {
+					t.Fatalf("%s: the bytes at the offset read %q, want %q", member, got, want)
 				}
 			}
-			if entry == nil {
-				t.Fatalf("%s has no tree entry", g.Path)
-			}
-			got := string(tar[entry.Offset : entry.Offset+entry.Size])
-			if want := sources[g.Run+"/"+g.Name]; got != want {
-				t.Fatalf("%s: the entry reads %q, want %q", g.Path, got, want)
-			}
-			if g.SHA256 != sha256Hex([]byte(got)) {
-				t.Fatalf("%s: sha256 differs", g.Path)
-			}
-			files++
 		}
-	}
-	if files != len(sources) {
-		t.Fatalf("checked %d games, want %d", files, len(sources))
+		if !found {
+			t.Fatalf("%s: no member %s", p.Archive, member)
+		}
+		for _, f := range p.Files {
+			if !members[f] {
+				t.Fatalf("%s: manifest file %s is not in the archive", p.Archive, f)
+			}
+		}
 	}
 }

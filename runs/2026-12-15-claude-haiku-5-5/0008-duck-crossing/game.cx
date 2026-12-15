@@ -1,0 +1,418 @@
+package main
+
+import "sys/gl"
+import "sys/glfw"
+import "sys/string"
+
+var duckX f32 = 375.0
+var duckRow i32 = 0
+var maxRow i32 = 0
+var score i32 = 0
+var lives i32 = 3
+var trips i32 = 0
+var state i32 = 0
+var speedMul f32 = 1.0
+var flash f32 = 0.0
+var clock f32 = 0.0
+var carX [16]f32
+var carRow [16]i32
+var carW [16]f32
+var carBase [16]f32
+var logX [12]f32
+var logRow [12]i32
+var logW [12]f32
+var logBase [12]f32
+
+func drawRect(x0 f32, y0 f32, x1 f32, y1 f32) {
+	gl.Begin(gl.QUADS)
+	gl.Vertex2f(x0, y0)
+	gl.Vertex2f(x1, y0)
+	gl.Vertex2f(x1, y1)
+	gl.Vertex2f(x0, y1)
+	gl.End()
+}
+
+func drawCircle(cx f32, cy f32, r f32, cr f32, cg f32, cb f32) {
+	gl.Color3f(cr, cg, cb)
+	gl.Begin(gl.TRIANGLE_FAN)
+	gl.Vertex2f(cx, cy)
+	for i := 0; i <= 16; i++ {
+		var a f32 = i32.f32(i) * 0.3926991
+		gl.Vertex2f(cx+r*f32.cos(a), cy+r*f32.sin(a))
+	}
+	gl.End()
+}
+
+func drawDuck(x f32, y f32) {
+	drawCircle(x, y, 16.0, 1.0, 0.85, 0.2)
+	drawCircle(x-3.0, y-3.0, 8.0, 0.92, 0.7, 0.1)
+	drawCircle(x+8.0, y+14.0, 9.0, 1.0, 0.9, 0.3)
+	drawCircle(x+11.0, y+16.0, 2.5, 0.0, 0.0, 0.0)
+	gl.Color3f(1.0, 0.5, 0.1)
+	gl.Begin(gl.TRIANGLES)
+	gl.Vertex2f(x+16.0, y+15.0)
+	gl.Vertex2f(x+24.0, y+12.0)
+	gl.Vertex2f(x+16.0, y+9.0)
+	gl.End()
+}
+
+func initTraffic() {
+	global carX, carRow, carW, carBase, logX, logRow, logW, logBase
+	for i := 0; i < 16; i++ {
+		var lane i32 = i % 4
+		carRow[i] = lane + 1
+		carX[i] = i32.f32(i/4)*200.0 + i32.f32(i32.rand(0, 40))
+		if i32.rand(0, 4) == 0 {
+			carW[i] = 112.0
+		} else {
+			carW[i] = 64.0
+		}
+		var sp f32 = 60.0 + i32.f32(lane)*25.0 + i32.f32(i32.rand(0, 20))
+		if lane%2 == 1 {
+			sp = -sp
+		}
+		carBase[i] = sp
+	}
+	for i := 0; i < 12; i++ {
+		var lane i32 = i % 4
+		logRow[i] = 6 + lane
+		logX[i] = i32.f32(i/4)*280.0 + 40.0 + i32.f32(i32.rand(0, 30))
+		logW[i] = 130.0 + i32.f32(i32.rand(0, 60))
+		var ls f32 = 50.0 + i32.f32(i32.rand(0, 15))
+		if lane%2 == 1 {
+			ls = -ls
+		}
+		logBase[i] = ls
+	}
+}
+
+func resetDuck() {
+	global duckX, duckRow, maxRow
+	duckX = 375.0
+	duckRow = 0
+	maxRow = 0
+}
+
+func resetGame() {
+	global lives, trips, state, speedMul, flash, score
+	score = 0
+	lives = 3
+	trips = 0
+	state = 0
+	speedMul = 1.0
+	flash = 0.0
+	resetDuck()
+	initTraffic()
+}
+
+func moveTraffic(dt f32) {
+	global carX, carBase, logX, logBase, speedMul
+	for i := 0; i < 16; i++ {
+		carX[i] = carX[i] + carBase[i]*speedMul*dt
+		if carX[i] > 880.0 {
+			carX[i] = carX[i] - 960.0
+		}
+		if carX[i] < -80.0 {
+			carX[i] = carX[i] + 960.0
+		}
+	}
+	for i := 0; i < 12; i++ {
+		logX[i] = logX[i] + logBase[i]*dt
+		if logX[i] > 880.0 {
+			logX[i] = logX[i] - 960.0
+		}
+		if logX[i] < -80.0 {
+			logX[i] = logX[i] + 960.0
+		}
+	}
+}
+
+// outcome: 0 fine, 1 hit by a vehicle, 2 fell in the water
+func duckStatus(dt f32) (outcome i32) {
+	global duckX, duckRow, carX, carRow, carW, logX, logRow, logW, logBase
+	outcome = 0
+	if duckRow >= 1 && duckRow <= 4 {
+		for i := 0; i < 16; i++ {
+			if carRow[i] == duckRow && f32.abs(duckX-carX[i]) < carW[i]*0.5+14.0 {
+				outcome = 1
+			}
+		}
+	}
+	if duckRow >= 6 && duckRow <= 9 {
+		var riding bool = false
+		for i := 0; i < 12; i++ {
+			if logRow[i] == duckRow && f32.abs(duckX-logX[i]) < logW[i]*0.5 {
+				riding = true
+				duckX = duckX + logBase[i]*dt
+			}
+		}
+		if !riding && outcome == 0 {
+			outcome = 2
+		}
+		if duckX < -10.0 || duckX > 810.0 {
+			outcome = 2
+		}
+	}
+}
+
+func loseLife(cause i32) {
+	global lives, state, flash, score
+	lives--
+	flash = 0.4
+	resetDuck()
+	if cause == 1 {
+		string.PrintLine("Splat! A vehicle hit the duck. Back to the start.")
+	} else {
+		string.PrintLine("Splash! The duck fell in the water. Back to the start.")
+	}
+	if lives <= 0 {
+		state = 1
+		string.PrintLine(string.Concatenation("Game over! Final score: ", i32.str(score)))
+		string.PrintLine("Press space to try again.")
+	}
+}
+
+func crossed() {
+	global score, trips, speedMul, state
+	trips++
+	score = score + 100
+	speedMul = speedMul * 1.15
+	resetDuck()
+	if trips >= 5 {
+		state = 2
+		string.PrintLine(string.Concatenation("You brought all the ducklings home! Score: ", i32.str(score)))
+		string.PrintLine("Press space to play again.")
+	} else {
+		string.PrintLine(string.Concatenation("Safe at the pond! Traffic is faster now. Score: ", i32.str(score)))
+	}
+}
+
+func hop(dc i32, dr i32) {
+	global duckX, duckRow, maxRow, score
+	var nx f32 = duckX + i32.f32(dc)*50.0
+	var nr i32 = duckRow + dr
+	if nx >= 25.0 && nx <= 775.0 && nr >= 0 && nr <= 10 {
+		duckX = nx
+		duckRow = nr
+		if nr > maxRow {
+			maxRow = nr
+			score = score + 10
+		}
+	}
+}
+
+func keyChanged(window i32, key i32, scancode i32, action i32, mods i32) {
+	global state
+	if action == 1 {
+		if state == 0 {
+			if key == 265 {
+				hop(0, 1)
+			}
+			if key == 264 {
+				hop(0, -1)
+			}
+			if key == 263 {
+				hop(-1, 0)
+			}
+			if key == 262 {
+				hop(1, 0)
+			}
+		} else {
+			if key == 32 {
+				resetGame()
+			}
+		}
+	}
+}
+
+func drawWorld() {
+	global carX, carRow, carW, logX, logRow, logW, duckX, duckRow, lives, trips, state, flash, clock
+
+	// start bank
+	gl.Color3f(0.25, 0.6, 0.25)
+	drawRect(0.0, 0.0, 800.0, 50.0)
+
+	// road with lane dashes
+	gl.Color3f(0.2, 0.2, 0.22)
+	drawRect(0.0, 50.0, 800.0, 250.0)
+	gl.Color3f(0.85, 0.85, 0.5)
+	for k := 1; k <= 3; k++ {
+		var ly f32 = i32.f32(k)*50.0 + 50.0
+		for j := 0; j < 10; j++ {
+			var lx f32 = i32.f32(j)*80.0 + 10.0
+			drawRect(lx, ly-2.0, lx+40.0, ly+2.0)
+		}
+	}
+
+	// median
+	gl.Color3f(0.45, 0.75, 0.3)
+	drawRect(0.0, 250.0, 800.0, 300.0)
+
+	// river with moving ripples
+	gl.Color3f(0.1, 0.42, 0.72)
+	drawRect(0.0, 300.0, 800.0, 500.0)
+	gl.Color4f(0.7, 0.9, 1.0, 0.35)
+	for i := 0; i < 9; i++ {
+		var rx f32 = i32.f32(i)*105.0 + clock*40.0
+		for rx > 800.0 {
+			rx = rx - 800.0
+		}
+		var ry f32 = 320.0 + i32.f32(i%3)*60.0
+		drawRect(rx, ry, rx+36.0, ry+4.0)
+	}
+
+	// logs
+	for i := 0; i < 12; i++ {
+		var ly f32 = i32.f32(logRow[i])*50.0 + 25.0
+		var x0 f32 = logX[i] - logW[i]*0.5
+		var x1 f32 = logX[i] + logW[i]*0.5
+		gl.Color3f(0.5, 0.3, 0.14)
+		drawRect(x0, ly-18.0, x1, ly+18.0)
+		gl.Color3f(0.66, 0.44, 0.22)
+		drawRect(x0+8.0, ly+6.0, x1-8.0, ly+12.0)
+		drawCircle(x0, ly, 18.0, 0.42, 0.25, 0.12)
+		drawCircle(x1, ly, 18.0, 0.42, 0.25, 0.12)
+	}
+
+	// pond (goal) and its bank
+	gl.Color3f(0.55, 0.45, 0.25)
+	drawRect(0.0, 494.0, 800.0, 504.0)
+	gl.Color3f(0.18, 0.6, 0.8)
+	drawRect(0.0, 500.0, 800.0, 550.0)
+	for p := 0; p < 6; p++ {
+		drawCircle(i32.f32(p)*140.0+70.0, 525.0, 14.0, 0.2, 0.6, 0.25)
+	}
+
+	// cars and trucks
+	for i := 0; i < 16; i++ {
+		var cy f32 = i32.f32(carRow[i])*50.0 + 25.0
+		var x0 f32 = carX[i] - carW[i]*0.5
+		var x1 f32 = carX[i] + carW[i]*0.5
+		var y0 f32 = cy - 16.0
+		var y1 f32 = cy + 16.0
+		if carW[i] > 100.0 {
+			gl.Color3f(0.9, 0.9, 0.88)
+			drawRect(x0, y0-2.0, x1-30.0, y1+4.0)
+			gl.Color3f(0.95, 0.5, 0.15)
+			drawRect(x1-30.0, y0, x1, y1)
+			gl.Color3f(0.2, 0.3, 0.4)
+			drawRect(x1-22.0, cy+2.0, x1-6.0, cy+10.0)
+			drawCircle(x0+16.0, y0, 7.0, 0.08, 0.08, 0.08)
+			drawCircle(x1-16.0, y0, 7.0, 0.08, 0.08, 0.08)
+		} else {
+			var cr f32 = 0.9
+			var cg f32 = 0.2
+			var cb f32 = 0.2
+			if i%3 == 1 {
+				cr = 0.2
+				cg = 0.45
+				cb = 0.9
+			} else if i%3 == 2 {
+				cr = 0.95
+				cg = 0.8
+				cb = 0.2
+			}
+			gl.Color3f(cr, cg, cb)
+			drawRect(x0, y0, x1, y1)
+			gl.Color3f(0.6, 0.8, 0.95)
+			drawRect(x0+12.0, cy-9.0, x1-14.0, cy+9.0)
+			gl.Color3f(1.0, 1.0, 0.7)
+			drawRect(x1-3.0, cy-10.0, x1+1.0, cy-4.0)
+			drawRect(x1-3.0, cy+4.0, x1+1.0, cy+10.0)
+			drawCircle(x0+12.0, y0, 6.0, 0.08, 0.08, 0.08)
+			drawCircle(x1-12.0, y0, 6.0, 0.08, 0.08, 0.08)
+		}
+	}
+
+	// the mother duck
+	drawDuck(duckX, i32.f32(duckRow)*50.0+25.0)
+
+	// hit flash
+	if flash > 0.0 {
+		gl.Color4f(1.0, 0.0, 0.0, flash*0.5)
+		drawRect(0.0, 0.0, 800.0, 600.0)
+	}
+
+	// HUD: lives as ducks, trips as ducklings
+	gl.Color3f(0.1, 0.08, 0.05)
+	drawRect(0.0, 550.0, 800.0, 600.0)
+	for k := 0; k < 3; k++ {
+		if k < lives {
+			drawCircle(30.0+i32.f32(k)*34.0, 575.0, 10.0, 1.0, 0.85, 0.2)
+		} else {
+			drawCircle(30.0+i32.f32(k)*34.0, 575.0, 10.0, 0.3, 0.3, 0.3)
+		}
+	}
+	for k := 0; k < 5; k++ {
+		if k < trips {
+			drawCircle(520.0+i32.f32(k)*50.0, 575.0, 9.0, 0.5, 1.0, 0.5)
+		} else {
+			drawCircle(520.0+i32.f32(k)*50.0, 575.0, 9.0, 0.3, 0.3, 0.3)
+		}
+	}
+
+	// end panels
+	if state == 1 {
+		gl.Color4f(0.4, 0.0, 0.0, 0.7)
+		drawRect(200.0, 220.0, 600.0, 380.0)
+	}
+	if state == 2 {
+		gl.Color4f(0.0, 0.4, 0.1, 0.7)
+		drawRect(200.0, 220.0, 600.0, 380.0)
+	}
+}
+
+func main() {
+	global clock, flash, state, duckRow
+	glfw.Init()
+	var window i32
+	window = glfw.CreateWindow(800, 600, "Mother Duck")
+	glfw.MakeContextCurrent(window)
+	gl.Init()
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	glfw.SetKeyCallback(window, keyChanged)
+	initTraffic()
+	string.PrintLine("Mother Duck: cross the busy road, then the river, to reach your pond.")
+	string.PrintLine("Arrow keys hop one step. Vehicles send you back to the start. Five trips home to win. Space restarts.")
+	var lastTime f32 = f64.f32(glfw.GetTime())
+	for bool.not(glfw.ShouldClose(window)) {
+		var now f32 = f64.f32(glfw.GetTime())
+		var delta f32 = now - lastTime
+		lastTime = now
+		if delta > 0.05 {
+			delta = 0.05
+		}
+		clock = clock + delta
+		if clock > 100.0 {
+			clock = clock - 100.0
+		}
+		if flash > 0.0 {
+			flash = flash - delta
+		}
+		if state == 0 {
+			moveTraffic(delta)
+			var outcome i32 = duckStatus(delta)
+			if outcome == 1 {
+				loseLife(1)
+			} else if outcome == 2 {
+				loseLife(2)
+			}
+			if duckRow == 10 {
+				crossed()
+			}
+		}
+
+		gl.Viewport(0, 0, 800, 600)
+		gl.MatrixMode(gl.PROJECTION)
+		gl.LoadIdentity()
+		gl.Ortho(0.0D, 800.0D, 0.0D, 600.0D, -1.0D, 1.0D)
+		gl.MatrixMode(gl.MODELVIEW)
+		gl.LoadIdentity()
+		gl.ClearColor(0.0, 0.0, 0.1, 1.0)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		drawWorld()
+		glfw.PollEvents()
+		glfw.SwapBuffers(window)
+	}
+}

@@ -1,0 +1,32 @@
+{
+  "prompt": "0002-guitar-store",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "agent": "cx-agent",
+  "agent_version": "v0.1.1-0.20261212011309-2a3cf1b12ab5",
+  "max_reply_tokens": 64000,
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "GUITAR STORE RUSH: left/right arrows (or A/D) to run, SPACE grabs, swaps or hangs back a guitar at the wall.\nBring the color a customer asks for to the counter on the left before the patience bar runs out. Survive the day!\nA new day begins at the guitar store. Money: $0\nA customer wants a blue guitar!",
+    "colors": 256
+  },
+  "wall_seconds": 155.970574804,
+  "rounds": 3,
+  "tool_calls": 2,
+  "tokens_in": 50978,
+  "tokens_out": 21659,
+  "tokens_cache_read": 3393,
+  "tokens_cache_write": 0,
+  "cost_usd": 0.31922459999999997,
+  "agent_exit": 0,
+  "agent_report": "The game is in `/spiffs/game.cx`, and `check` passes. I couldn't run it in a browser from here, so I haven't played it.\n\n**How to play:** Run with the left and right arrows (or A and D). Press space at a wall slot to grab a guitar. If you're already holding one, space swaps it for the slot's guitar or hangs yours back on an empty slot. Customers wait at the counter on the left, each with a bubble showing the color they want and a patience bar. Carry the matching guitar to the counter and the sale is automatic. Faster sales pay more, and customers arrive more often and run out of patience sooner as the day goes on.\n\nYou lose after 3 customers leave (the hearts at top right). You win by surviving the 100-second day, shown by the sun bar at the top. The coin row is your money, and the text feed under the canvas tracks it and what each customer wants. Press Enter to restart after a win or loss.",
+  "files": {
+    "game": "game.cx",
+    "trace": "trace.tape.gz",
+    "screenshot": "screenshot.png"
+  }
+}
