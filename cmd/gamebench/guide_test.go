@@ -23,9 +23,9 @@ func TestGuideExampleCompiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(guide)
-	start := strings.Index(text, "package main")
+	start := strings.Index(text, "\npackage main\n") + 1
 	end := strings.Index(text, "\n- The loop must")
-	if start < 0 || end < start {
+	if start < 1 || end < start {
 		t.Fatal("the guide holds no example program")
 	}
 	dir := t.TempDir()
