@@ -1,0 +1,27 @@
+{
+  "prompt": "0008-duck-crossing",
+  "model": "reference",
+  "agent": "none",
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Duck crossing: hop with the arrow keys. Cross the road and the river to the pond.\nHonk! The duck was hit. Back to the start. Crossings: 0\nHonk! The duck was hit. Back to the start. Crossings: 0",
+    "colors": 239
+  },
+  "wall_seconds": 0,
+  "rounds": 0,
+  "tool_calls": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0,
+  "agent_exit": 0,
+  "files": {
+    "game": "game.cx",
+    "screenshot": "screenshot.png"
+  }
+}

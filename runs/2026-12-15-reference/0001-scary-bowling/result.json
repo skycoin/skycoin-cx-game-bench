@@ -1,0 +1,27 @@
+{
+  "prompt": "0001-scary-bowling",
+  "model": "reference",
+  "agent": "none",
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Midnight at the abandoned alley. Left and right aim, hold space for power, let go to bowl.\nFrame 1\nSTRIKE! The skeletons scatter. Score: 20\nFrame 2",
+    "colors": 76
+  },
+  "wall_seconds": 0,
+  "rounds": 0,
+  "tool_calls": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0,
+  "agent_exit": 0,
+  "files": {
+    "game": "game.cx",
+    "screenshot": "screenshot.png"
+  }
+}

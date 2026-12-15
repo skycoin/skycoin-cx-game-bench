@@ -1,0 +1,24 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make site-tools
+      - run: make check
+      - name: Every committed game compiles or keeps its recorded build failure
+        run: |
+          for run in runs/*/; do build/gamebench build -run "$run"; done
+          git diff --exit-code -- runs

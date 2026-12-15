@@ -1,0 +1,27 @@
+{
+  "prompt": "0003-submarine-rescue",
+  "model": "reference",
+  "agent": "none",
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Submarine rescue: arrows steer. Touch a diver to pick them up, bring them to the boat.\nOxygen refills at the surface. Avoid the jellyfish. Enter restarts.",
+    "colors": 256
+  },
+  "wall_seconds": 0,
+  "rounds": 0,
+  "tool_calls": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0,
+  "agent_exit": 0,
+  "files": {
+    "game": "game.cx",
+    "screenshot": "screenshot.png"
+  }
+}

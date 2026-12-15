@@ -1,0 +1,27 @@
+{
+  "prompt": "0004-pizza-tower",
+  "model": "reference",
+  "agent": "none",
+  "date": "2026-12-15",
+  "build": {
+    "status": "pass"
+  },
+  "test": {
+    "status": "pass",
+    "detail": "Pizza tower: press space to drop the box. Stack them high!\nHeight: 1   Best: 1\nThe box missed! Tower height: 1\nPress enter to bake a new tower.",
+    "colors": 64
+  },
+  "wall_seconds": 0,
+  "rounds": 0,
+  "tool_calls": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tokens_cache_read": 0,
+  "tokens_cache_write": 0,
+  "cost_usd": 0,
+  "agent_exit": 0,
+  "files": {
+    "game": "game.cx",
+    "screenshot": "screenshot.png"
+  }
+}

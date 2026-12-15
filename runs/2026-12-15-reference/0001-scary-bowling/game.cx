@@ -182,9 +182,9 @@ func worldStep(delta f32) {
 	flickerTimer = flickerTimer - delta
 	if flickerTimer <= 0.0 {
 		flickerTimer = i32.f32(i32.rand(5, 60)) / 100.0
-		flicker = 0.55 + i32.f32(i32.rand(0, 45))/100.0
+		flicker = 0.8 + i32.f32(i32.rand(0, 20))/100.0
 		if i32.rand(0, 12) == 0 {
-			flicker = 0.15
+			flicker = 0.4
 		}
 	}
 	crawlerT = crawlerT + delta*0.09
@@ -310,7 +310,7 @@ func sceneDraw() {
 	gl.Color3f(0.02, 0.01, 0.03)
 	gl.Vertex2f(0.0, 600.0)
 	gl.Vertex2f(800.0, 600.0)
-	gl.Color3f(0.08*light, 0.03*light, 0.08*light)
+	gl.Color3f(0.18*light, 0.05*light, 0.16*light)
 	gl.Vertex2f(800.0, 330.0)
 	gl.Vertex2f(0.0, 330.0)
 	gl.End()
@@ -319,23 +319,23 @@ func sceneDraw() {
 	var nearHalf f32 = laneHalfWidth(0.0)
 	var farHalf f32 = laneHalfWidth(1.0)
 	gl.Begin(gl.QUADS)
-	gl.Color3f(0.12*light, 0.12*light, 0.14*light)
+	gl.Color3f(0.2*light, 0.2*light, 0.24*light)
 	gl.Vertex2f(400.0-nearHalf-40.0, nearY)
 	gl.Vertex2f(400.0+nearHalf+40.0, nearY)
 	gl.Color3f(0.05*light, 0.05*light, 0.07*light)
 	gl.Vertex2f(400.0+farHalf+12.0, farY)
 	gl.Vertex2f(400.0-farHalf-12.0, farY)
-	gl.Color3f(0.55*light, 0.36*light, 0.18*light)
+	gl.Color3f(0.85*light, 0.55*light, 0.28*light)
 	gl.Vertex2f(400.0-nearHalf, nearY)
 	gl.Vertex2f(400.0+nearHalf, nearY)
-	gl.Color3f(0.3*light, 0.18*light, 0.1*light)
+	gl.Color3f(0.45*light, 0.27*light, 0.14*light)
 	gl.Vertex2f(400.0+farHalf, farY)
 	gl.Vertex2f(400.0-farHalf, farY)
 	gl.End()
 	gl.Begin(gl.LINES)
 	for board := 1; board < 10; board++ {
 		var u f32 = i32.f32(board)/5.0 - 1.0
-		gl.Color3f(0.4*light, 0.25*light, 0.12*light)
+		gl.Color3f(0.6*light, 0.38*light, 0.18*light)
 		gl.Vertex2f(400.0+u*nearHalf, nearY)
 		gl.Vertex2f(400.0+u*farHalf, farY)
 	}
@@ -449,7 +449,7 @@ func sceneDraw() {
 	gl.Vertex2f(380.0+i32.f32(shownScore)*1.3, 580.0)
 	gl.Vertex2f(380.0, 580.0)
 	gl.End()
-	gl.Color4f(0.0, 0.0, 0.0, 0.55*(1.0-light))
+	gl.Color4f(0.0, 0.0, 0.0, 0.4*(1.0-light))
 	gl.Begin(gl.QUADS)
 	gl.Vertex2f(0.0, 0.0)
 	gl.Vertex2f(800.0, 0.0)
