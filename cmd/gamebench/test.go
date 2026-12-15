@@ -261,9 +261,9 @@ func (p *pageDriver) key(k testKey) {
 
 func (p *pageDriver) click(x, y float64) {
 	_ = p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": x, "y": y}, nil)
-	p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1}, nil)
+	_ = p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1}, nil)
 	time.Sleep(80 * time.Millisecond)
-	p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1}, nil)
+	_ = p.conn.cdpCall(p.ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1}, nil)
 	time.Sleep(150 * time.Millisecond)
 }
 
