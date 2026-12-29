@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	cx "github.com/skycoin/skycoin-cx/t11-cx-command-cx"
+	cx "github.com/skycoin/skycoin-cx/t8-cx-command-cx"
 )
 
 // subcommandNames are the commands of cx that take no --file-system before
